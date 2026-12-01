@@ -255,6 +255,13 @@
     .secret-dark .border,.secret-dark .border-t{border-color:rgba(169,174,194,.18)!important}
     .secret-dark .shadow-sm{box-shadow:none!important}
     .secret-dark button.bg-\[\#FFF9F5\]:hover{background:#FF8A80!important;color:#1E2233!important}
+    .hdr-dark{background:#1E2233!important;border-color:rgba(169,174,194,.16)!important}
+    .hdr-dark .text-\[\#2D3436\],.hdr-dark .text-\[\#636E72\]{color:#F3F0EE!important}
+    .hdr-dark [data-action="open-settings"]{background:#2A2F45!important;border-color:transparent!important;color:#F3F0EE}
+    .hdr-in-dark{animation:hdrDark .3s cubic-bezier(.22,1,.36,1)}
+    .hdr-in-light{animation:hdrLight .3s cubic-bezier(.22,1,.36,1)}
+    @keyframes hdrDark{from{background:#FFF9F5}to{background:#1E2233}}
+    @keyframes hdrLight{from{background:#1E2233}to{background:#FFF9F5}}
     .note-fly{position:fixed;z-index:60;background:#FFF0EE;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.5;color:#2D3436;pointer-events:none;transform-origin:50% 0;box-shadow:0 6px 16px rgba(255,138,128,.25)}
     .note-up{animation:noteUp .45s cubic-bezier(.34,1.56,.64,1) both}
     @keyframes noteUp{from{transform:translateY(110%)}to{transform:none}}
@@ -263,7 +270,7 @@
     @keyframes zzan{from{opacity:0;transform:scale(.4) translateY(6px)}to{opacity:1;transform:none}}
     .rp-head{position:sticky;top:-20px;z-index:5;background:#fff;height:56px;box-sizing:border-box;border-bottom:1px solid transparent;box-shadow:0 4px 12px rgba(45,52,54,0);transition:border-color .2s,box-shadow .2s}
     .rp-head.is-scrolled{border-bottom-color:#F1E4E2;box-shadow:0 4px 12px rgba(45,52,54,.06)}
-    @media (prefers-reduced-motion: reduce){.secret-dark.sd-enter,.note-up,.zzan{animation:none!important}}
+    @media (prefers-reduced-motion: reduce){.secret-dark.sd-enter,.note-up,.zzan,.hdr-in-dark,.hdr-in-light{animation:none!important}}
   </style>
   <!-- After the page <style> so utilities win over .safe-top/.safe-bottom, matching the old CDN inject order. -->
   <link rel="stylesheet" href="./app.css" />
@@ -835,7 +842,9 @@
         // 가운데 정렬은 transform 없이 (animate-pop의 transform과 겹치지 않게)
         n.className = 'absolute mx-auto text-center px-3.5 py-2 rounded-full bg-[#2D3436] text-white text-xs font-bold shadow-sm animate-pop z-20';
         n.style.cssText = 'left:0;right:0;width:max-content;max-width:calc(100% - 24px)';
-        n.style.bottom = 'calc(100% + 13px)'; // 12px above the bar's 1px top border
+        // v11.12: 입력칸 바로 위 16px (미션 카드·🌙 칩을 가리지 않게)
+        const box = bar.querySelector('[data-input-box]');
+        n.style.bottom = box ? Math.round(bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top + 16) + 'px' : 'calc(100% + 13px)';
         n.textContent = '예약됐어요. 내일 아침 9시에 도착해요';
         bar.appendChild(n);
         setTimeout(() => n.remove(), 2000);
@@ -2591,7 +2600,7 @@
                 `).join('')}
                 <span class="shrink-0 w-5" aria-hidden="true"></span>
               </div>
-              <div class="flex items-end gap-2 bg-[#FFF9F5] rounded-2xl border border-[#FF8A80]/30 px-3 py-2">
+              <div class="flex items-end gap-2 bg-[#FFF9F5] rounded-2xl border border-[#FF8A80]/30 px-3 py-2" data-input-box>
                 <textarea id="emotion-input" rows="2" maxlength="500" enterkeyhint="send" placeholder="사이봇에게 편하게 얘기해 보세요 (서운했던 일, 고민, 뭐든지)" class="flex-1 bg-transparent text-[13px] text-[#2D3436] placeholder-[#9AA5A9] focus:outline-none resize-none leading-snug">${esc(state.draftInput)}</textarea>
                 <button type="button" data-action="send-emotion" class="w-9 h-9 rounded-xl bg-[#FF8A80] hover:bg-[#F26D63] text-white flex items-center justify-center shrink-0 shadow-sm font-bold text-sm">
                   ↑
@@ -3335,7 +3344,7 @@
 
         root.innerHTML = `
           <!-- 상단 앱바 -->
-          <header class="shrink-0 bg-[#FFF9F5] border-b border-[#FF8A80]/15 px-4 pb-3 safe-top flex items-center justify-between z-20">
+          <header class="shrink-0 bg-[#FFF9F5] border-b border-[#FF8A80]/15 px-4 pb-3 safe-top flex items-center justify-between z-20${state.activeTab === 'saibot' ? ' hdr-dark' + (lastRenderedTab !== 'saibot' ? ' hdr-in-dark' : '') : (lastRenderedTab === 'saibot' ? ' hdr-in-light' : '')}" data-app-header>
             <div class="flex items-center gap-2.5 min-w-0">
               <img src="${AVATAR_SRC}" alt="우리사이" class="w-9 h-9 rounded-2xl object-cover border border-[#FF8A80]/30 shrink-0" />
               <div class="min-w-0">
@@ -4200,7 +4209,13 @@
 
       // ---- v11.12 미션 인증: [했어요 💛] → 한 줄 메모(40자) + 사진(기기에서 200KB 이하로 줄여서 비공개 버킷) — 둘 다 선택 ----
       const PROOF_BUCKET = 'mission-proofs';
-      const proofUrls = {}; const proofSeenFx = new Set();
+      // 사진 인증은 잠시 끔 (메모 + 「그냥 완료할게요」만). 켜면 📷 버튼과 연인 카드 사진이 다시 보인다.
+      const PROOF_PHOTO_ENABLED = false;
+      window.PROOF_PHOTO_ENABLED = PROOF_PHOTO_ENABLED;
+      const proofUrls = {}; const proofSeenFx = new Set(); const proofBroken = new Set(); const proofLoaded = new Set();
+      // 사진을 못 불러오면 사진 칸을 통째로 없애고 메모만 (빈 칸·깨진 아이콘 없음)
+      window.__proofImgErr = (img) => { const w = img.closest('[data-proof-photo-wrap]'); if (w) { proofBroken.add(w.getAttribute('data-path')); w.remove(); } };
+      window.__proofImgOk = (img) => { img.style.opacity = '1'; const w = img.closest('[data-proof-photo-wrap]'); if (w) { w.classList.remove('animate-pulse'); w.setAttribute('data-loaded', '1'); proofLoaded.add(w.getAttribute('data-path')); } };
       let proofsCheckedAt = 0, proofSheetAnim = '';
       function openProofSheet(id) { state.proofSheet = { id: id, memo: '', photo: null, preview: '', busy: false }; render(); }
       function closeProofSheet() { const ps = state.proofSheet; if (ps && ps.preview) { try { URL.revokeObjectURL(ps.preview); } catch (_e) {} } state.proofSheet = null; }
@@ -4220,8 +4235,8 @@
                 </div>
                 <div class="flex items-center gap-2 mt-3.5">
                   <input id="proof-memo" type="text" maxlength="40" value="${esc(ps.memo)}" placeholder="한 줄 남기기 (선택)" class="flex-1 min-w-0 px-3 bg-[#FFF9F5] border border-[#FF8A80]/30 text-[14px] text-[#2D3436] focus:outline-none focus:border-[#FF8A80]" style="height:48px;border-radius:14px" />
-                  <label for="proof-file" class="shrink-0 flex items-center justify-center bg-[#FFF9F5] border border-[#FF8A80]/30 text-[20px] cursor-pointer" style="width:48px;height:48px;border-radius:14px" aria-label="사진 추가" data-proof-photo-btn>📷</label>
-                  <input id="proof-file" type="file" accept="image/*" class="hidden" />
+                  ${PROOF_PHOTO_ENABLED ? `<label for="proof-file" class="shrink-0 flex items-center justify-center bg-[#FFF9F5] border border-[#FF8A80]/30 text-[20px] cursor-pointer" style="width:48px;height:48px;border-radius:14px" aria-label="사진 추가" data-proof-photo-btn>📷</label>
+                  <input id="proof-file" type="file" accept="image/*" class="hidden" />` : ''}
                 </div>
                 <p class="text-right text-[11px] text-[#9AA5A9] mt-1" data-proof-count>${ps.memo.length}/40</p>
                 ${ps.preview ? `<div class="relative mt-1" style="width:88px;height:88px" data-proof-preview>
@@ -4293,7 +4308,9 @@
         const next = Array.isArray(rows) ? rows.slice(0, 10).map((r) => ({ id: String(r.id || ''), title: String(r.title || ''), memo: r.memo ? String(r.memo) : '', photo: r.photo ? String(r.photo) : '', from: String(r.from || ''), at: String(r.created_at || '') })) : null;
         const changed = JSON.stringify(next) !== JSON.stringify(state.partnerProofs || null);
         state.partnerProofs = next;
-        (next || []).filter((p) => p.photo && !proofUrls[p.photo]).slice(0, 3).forEach((p) => { signedProofUrl(p.photo).then((u) => { if (u && state.activeTab === 'missions' && !isUserTyping()) render(); }); });
+        (next || []).filter((p) => PROOF_PHOTO_ENABLED && p.photo && !proofUrls[p.photo] && !proofBroken.has(p.photo)).slice(0, 3).forEach((p) => {
+          signedProofUrl(p.photo).catch(() => '').then((u) => { if (!u) proofBroken.add(p.photo); if (state.activeTab === 'missions' && !isUserTyping()) render(); });
+        });
         return changed;
       }
       function renderPartnerProofs() {
@@ -4310,7 +4327,9 @@
               </div>
               <p class="mt-2.5 font-extrabold text-[#2D3436]" style="font-size:14px">${esc((p.from || state.partnerName) + '님이 미션을 했어요')}</p>
               <p class="text-[12px] text-[#636E72] mt-0.5">${esc(p.title)} · ${esc(noteWhen(p.at))}</p>
-              ${p.photo ? (url ? `<img src="${esc(url)}" alt="미션 인증 사진" class="mt-3 w-full" style="aspect-ratio:1/1;object-fit:cover;border-radius:16px" data-proof-photo />` : '<div class="mt-3 w-full bg-[#FFF0EE] animate-pulse" style="aspect-ratio:1/1;border-radius:16px"></div>') : ''}
+              ${PROOF_PHOTO_ENABLED && p.photo && !proofBroken.has(p.photo) ? `<div class="mt-3 w-full relative overflow-hidden${url && proofLoaded.has(p.photo) ? '' : ' animate-pulse'}" style="aspect-ratio:1/1;border-radius:16px;background:#FFF0EE" data-proof-photo-wrap data-path="${esc(p.photo)}">
+                ${url ? `<img src="${esc(url)}" alt="" class="absolute inset-0 w-full h-full" style="object-fit:cover;opacity:${proofLoaded.has(p.photo) ? 1 : 0};transition:opacity .2s" onload="__proofImgOk(this)" onerror="__proofImgErr(this)" data-proof-photo />` : ''}
+              </div>` : ''}
               ${p.memo ? `<p class="mt-2.5 text-[#2D3436] font-semibold" style="font-size:15px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere" data-proof-memo>${esc(p.memo)}</p>` : ''}
             </div>`;
         }).join('');
