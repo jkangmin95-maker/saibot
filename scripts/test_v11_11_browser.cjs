@@ -97,13 +97,21 @@ async function newCtx(browser, w, env) {
     await page.screenshot({ path: `${OUT}/${sfx}result-areas-bottom-v1111.png` });
     await ctx.close();
     // 4) free report
-    ({ ctx, page } = await newCtx(browser, w, { tab: 'warmth', insight: { enabled: true, partner_joined: true, measured: true, paid: false, top: { key: 'open', temp: 41.1, delta: 0.8 } } }));
+    const FREE_INS = { enabled: true, partner_joined: true, measured: true, paid: false, top: { key: 'open', temp: 41.1, delta: 0.8 } };
+    ({ ctx, page } = await newCtx(browser, w, { tab: 'warmth', insight: FREE_INS }));
+    await page.locator('[data-action="open-report"]').click(); await page.waitForTimeout(800);
+    check(w + ' free: N=0 -> 이번 주 첫 배려', /이번 주 첫 배려를 기록해 보세요!/.test(await page.locator('[data-report-top]').innerText()));
+    await ctx.close();
+    const done = (id, role) => Object.assign(M9(id, '오늘의 장점 하나 보내기', '톡으로 보내 보세요.', 0), { target_role: role, accepted: true, accepted_at: new Date().toISOString() });
+    ({ ctx, page } = await newCtx(browser, w, { tab: 'warmth', insight: FREE_INS, missions: [done('m-20261201000001', 'A'), done('m-20261201000002', 'B'), Object.assign(done('m-20261101000003', 'A'), { accepted_at: '2026-11-01T01:00:00Z' })] }));
     check(w + ' 온도계 tab: no 친구 커플 card', !/친구 커플/.test(await page.locator('main').innerText()));
     await page.locator('[data-action="open-report"]').click(); await page.waitForTimeout(1200);
     await page.screenshot({ path: `${OUT}/${sfx}report-free-v1111.png` });
     const freeHtml = await page.locator('[data-report-modal]').innerHTML();
     check(w + ' free DOM: no real caution/keyword/mission content', !/data-report-caution>|data-report-keywords|data-compat-text/.test(freeHtml) && /data-report-caution-locked/.test(freeHtml));
     check(w + ' free: unlock button text', /우리 커플 속마음 리포트 열기 · 4,900원/.test(await page.locator('[data-report-modal]').innerText()));
+    check(w + ' free: 배려 N=2 (this week, both members)', /서로를 위한 작은 배려가 2회 기록됐어요!/.test(await page.locator('[data-report-top]').innerText()));
+    check(w + ' free: 30일 line sits below CTA', await page.evaluate(() => { const b = document.querySelector('[data-action="report-unlock"]'); const n = b && b.nextElementSibling; return !!(n && /한 명만 결제해도 30일간 둘 다 열람/.test(n.textContent) && n.getBoundingClientRect().top >= b.getBoundingClientRect().bottom); }));
     await ctx.close();
     // 5) Plus report
     ({ ctx, page } = await newCtx(browser, w, { tab: 'warmth', report: Object.assign({}, REP, { paid: true, pay_code: 'UR-ABCDEF' }),

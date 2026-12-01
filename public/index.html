@@ -960,6 +960,16 @@
         plan: { name: '다음 약속', act: '다음 데이트 하나를 먼저 제안해' },
         surprise: { name: '작은 선물', act: '좋아하는 간식 하나를 건네' }
       };
+      // 이번 주(KST 월~일) 배려 횟수 = 둘이 완료한 미션(공용 daily_missions) + 내 셀프 미션 + 오늘 내가 보낸 고마움.
+      // 앱이 이미 가진 데이터만 쓴다 (연인의 고마움·지난 날 고마움은 무료 화면에서 받지 않으므로 빠진다).
+      function weekCareCount() {
+        const now = new Date(Date.now() + 9 * 3600 * 1000);
+        const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)) - 9 * 3600 * 1000;
+        const inWeek = (m) => { const t = Date.parse(m.acceptedAt || ''); return m.accepted && Number.isFinite(t) && t >= monday; };
+        let n = (state.missions || []).filter(inWeek).length + (state.selfMissions || []).filter(inWeek).length;
+        if (gratitudeSentToday()) n += 1;
+        return n;
+      }
       function reportWeekLabel() {
         const d = new Date(Date.now() + 9 * 3600 * 1000);
         return (d.getUTCMonth() + 1) + '월 ' + Math.ceil(d.getUTCDate() / 7) + '주차';
@@ -979,11 +989,13 @@
         if (ins && ins.top) {
           const t = ins.top; const nm = AREA_NAMES[t.key] || '';
           const d = Number(t.delta);
+          const care = weekCareCount();
           body += rise(`
                 <div class="text-left" ${CARD} data-report-top>
                   <p style="font-size:13px" class="text-[#636E72]">이번 주 가장 높아진 온도</p>
                   <p class="font-extrabold mt-1" style="font-size:20px;color:#FF8A80">${esc(nm)}</p>
-                  <p class="mt-1.5 text-[#2D3436]" style="font-size:14px;line-height:1.55;word-break:keep-all">${esc(nm + ' ' + dispTemp(t.temp) + '°C' + (Number.isFinite(d) && t.delta != null && d > 0 ? ', 지난번보다 ' + d.toFixed(1) + '도 올랐어요.' : '가 우리 사이를 데우고 있어요.'))}</p>
+                  <p class="mt-1.5 font-bold text-[#2D3436]" style="font-size:14px;line-height:1.55;word-break:keep-all" data-report-care="${care}">${care > 0 ? '서로를 위한 작은 배려가 ' + care + '회 기록됐어요!' : '이번 주 첫 배려를 기록해 보세요!'}</p>
+                  <p class="mt-1" style="font-size:13px;color:#636E72;line-height:1.55;word-break:keep-all">${esc(nm + ' ' + dispTemp(t.temp) + '°C' + (Number.isFinite(d) && t.delta != null && d > 0 ? ', 지난번보다 ' + d.toFixed(1) + '도 올랐어요.' : '가 우리 사이를 데우고 있어요.'))}</p>
                 </div>`);
         }
         if (paid) {
