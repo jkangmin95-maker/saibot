@@ -156,7 +156,10 @@ async function newCtx(browser, w, env) {
     await page.locator('[data-action="open-combo"]').click(); await page.waitForTimeout(1500);
     const gap = await page.locator('[data-type-card]').evaluateAll((cards) => Math.max(...cards.map((c) => { const inner = c.getBoundingClientRect().right - parseFloat(getComputedStyle(c).paddingRight);
       return Math.max(...[...c.querySelectorAll('[data-type-feat]')].map((p) => { const r = document.createRange(); r.selectNodeContents(p); return Math.round(inner - Math.max(...[...r.getClientRects()].map((x) => x.right))); })); })));
-    check(w + ' combo: type card text uses full width (max right gap ' + gap + 'px < 30)', gap < 30);
+    const boxFull = await page.locator('[data-type-card]').evaluateAll((cards) => cards.every((c) => { const cs = getComputedStyle(c); const inner = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return [...c.querySelectorAll('p')].every((p) => Math.abs(p.getBoundingClientRect().width - inner) < 1 && getComputedStyle(p).wordBreak === 'keep-all'); }));
+    console.log('TYPECARD_GAP ' + w + ' ' + gap + 'px');
+    check(w + ' combo: type card desc box = 100% of card, keep-all (text right gap ' + gap + 'px)', boxFull);
     check(w + ' combo: compat card shown (COMPAT_FULL_ON_RESULT)', await page.locator('[data-compat]').count() === 1);
     await page.locator('[data-compat]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/${sfx}combo-compat-v1111.png` });

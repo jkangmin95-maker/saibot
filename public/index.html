@@ -947,8 +947,8 @@
         return `
                 <div class="text-left" style="background:#FFF7F5;border-radius:20px;padding:20px" data-type-card="${esc(t.key)}">
                   <div class="flex items-center gap-2.5"><span style="font-size:40px;line-height:1">${t.emoji || ''}</span><span style="font-size:17px" class="font-extrabold text-[#2D3436]">${esc(t.name)}</span></div>
-                  <p class="font-bold mt-2.5" style="font-size:14px;color:#FF8A80;word-break:keep-all">${esc(t.desc)}</p>
-                  <p class="mt-1" style="font-size:14px;color:#636E72;line-height:1.6;word-break:normal" data-type-feat>${esc(t.feat || '')}</p>
+                  <p class="font-bold mt-2.5" style="font-size:14px;color:#FF8A80;word-break:keep-all;width:100%;max-width:none;padding-right:0">${esc(t.desc)}</p>
+                  <p class="mt-1" style="font-size:14px;color:#636E72;line-height:1.6;word-break:keep-all;width:100%;max-width:none;padding-right:0" data-type-feat>${esc(t.feat || '')}</p>
                 </div>`;
       }
       let compatShown = false;
