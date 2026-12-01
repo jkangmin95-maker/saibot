@@ -237,6 +237,33 @@
     .rp-bub{animation:rpBub 1800ms ease both}
     @keyframes rpBub{0%{opacity:0;transform:translateY(4px)}12%,85%{opacity:1;transform:none}100%{opacity:0}}
     @media (prefers-reduced-motion: reduce){.rise-chip,.rp-in,.rp-shake,.cp-l,.cp-r,.cp-h,.rp-bub{animation:none!important}}
+
+    /* v11.12 비밀방 다크 · 쪽지 · 미션 인증 · 리포트 고정 제목 */
+    .secret-dark{background:#1E2233;color:#F3F0EE}
+    .secret-dark.sd-enter{animation:sdIn .3s cubic-bezier(.22,1,.36,1)}
+    @keyframes sdIn{from{background:#FFF9F5}to{background:#1E2233}}
+    .secret-dark .bg-white,.secret-dark .bg-\[\#FFF9F5\],.secret-dark [data-draft-list]{background:#2A2F45!important}
+    .secret-dark [data-input-bar]{background:#1E2233!important;border-color:rgba(169,174,194,.16)!important}
+    .secret-dark .rounded-2xl.bg-white,.secret-dark [data-draft-list]{border-radius:20px}
+    .secret-dark .bg-\[\#FFF8E7\]{background:#3A3550!important;border-color:rgba(255,183,77,.35)!important}
+    .secret-dark .bg-\[\#FFF0EE\],.secret-dark .bg-\[\#FF8A80\]\/15{background:rgba(255,138,128,.16)!important}
+    .secret-dark .bg-\[\#2D3436\]{background:#FF8A80!important;color:#1E2233!important}
+    .secret-dark .text-\[\#2D3436\],.secret-dark .text-\[\#4A5568\]{color:#F3F0EE!important}
+    .secret-dark .text-\[\#9AA5A9\],.secret-dark .text-\[\#B2BEC3\],.secret-dark .text-\[\#636E72\]{color:#A9AEC2!important}
+    .secret-dark .text-\[\#E0665B\],.secret-dark .text-\[\#D95B50\]{color:#FF8A80!important}
+    .secret-dark textarea::placeholder{color:#A9AEC2!important}
+    .secret-dark .border,.secret-dark .border-t{border-color:rgba(169,174,194,.18)!important}
+    .secret-dark .shadow-sm{box-shadow:none!important}
+    .secret-dark button.bg-\[\#FFF9F5\]:hover{background:#FF8A80!important;color:#1E2233!important}
+    .note-fly{position:fixed;z-index:60;background:#FFF0EE;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.5;color:#2D3436;pointer-events:none;transform-origin:50% 0;box-shadow:0 6px 16px rgba(255,138,128,.25)}
+    .note-up{animation:noteUp .45s cubic-bezier(.34,1.56,.64,1) both}
+    @keyframes noteUp{from{transform:translateY(110%)}to{transform:none}}
+    .note-heart{position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;border-radius:999px;background:#FF8A80;color:#fff;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+    .zzan{animation:zzan .4s cubic-bezier(.34,1.56,.64,1) both}
+    @keyframes zzan{from{opacity:0;transform:scale(.4) translateY(6px)}to{opacity:1;transform:none}}
+    .rp-head{position:sticky;top:-20px;z-index:5;background:#fff;height:56px;box-sizing:border-box;border-bottom:1px solid transparent;box-shadow:0 4px 12px rgba(45,52,54,0);transition:border-color .2s,box-shadow .2s}
+    .rp-head.is-scrolled{border-bottom-color:#F1E4E2;box-shadow:0 4px 12px rgba(45,52,54,.06)}
+    @media (prefers-reduced-motion: reduce){.secret-dark.sd-enter,.note-up,.zzan{animation:none!important}}
   </style>
   <!-- After the page <style> so utilities win over .safe-top/.safe-bottom, matching the old CDN inject order. -->
   <link rel="stylesheet" href="./app.css" />
@@ -254,7 +281,7 @@
     (function () {
       const AVATAR_SRC = "./icon-192.png";
       const STORAGE_PREFIX = "urisai_state_v8_"; // v9도 같은 키 사용 (대화 기록 유지)
-      const APP_VERSION = "v11-11";
+      const APP_VERSION = "v11-12";
 
       // v11.6 사이봇 말풍선 문구 — 전부 여기서만 바꾼다 (Product Marketer 최종 문구). 앱 어디에도 쪽수는 넣지 않는다.
       const SAIBOT_LINES = {
@@ -277,7 +304,7 @@
         secret: [
           '여기서 말씀하신 이야기는 연인에게는 보이지 않아요. 서운한 점은 간단한 미션으로 바꿔서 전해 드려요.',
           '미션은 매일 누구에게나 와요. 어떤 미션이 서운함에서 나왔는지는 상대가 알 수 없어요.',
-          "서운한 이야기를 하시면 연인에게는 '오늘 고마운 점 하나 말해 주기' 같은 따뜻한 미션이 가요."
+          '비밀방에서 보낸 미션은 다음 날 아침 기본 미션에 자연스럽게 섞여서 도착해요'
         ],
         secretLock: '여기서 말씀하신 이야기는 연인에게는 보이지 않아요.',
         tempStart: '지금부터 두 분 사이의 온도를 재 볼게요. 제가 하나씩 물어볼게요.',
@@ -537,7 +564,7 @@
           partnerJoined: false,
           role: 'A', // 서버가 자동으로 정해줌: 코드를 만든 사람 A, 들어온 사람 B
           coupleCode: '',
-          activeTab: 'saibot', // 'missions' | 'saibot' | 'warmth'
+          activeTab: 'warmth', // 'missions' | 'saibot' | 'warmth'(홈)
           warmthTemp: 37.5,
           completedCount: 0,
           missions: [],
@@ -788,6 +815,8 @@
         if (state.tempView !== 'question' && await refreshTemp(state.tempView === 'wait')) changed = true;
         if (await refreshSelfMissions()) changed = true;
         if (await refreshHeartNotices(false)) changed = true;
+        if (await refreshNotes(false)) changed = true;
+        if (await refreshProofs(false)) changed = true;
         if (await refreshReviewer()) changed = true;
         if (changed) {
           saveState();
@@ -807,7 +836,7 @@
         n.className = 'absolute mx-auto text-center px-3.5 py-2 rounded-full bg-[#2D3436] text-white text-xs font-bold shadow-sm animate-pop z-20';
         n.style.cssText = 'left:0;right:0;width:max-content;max-width:calc(100% - 24px)';
         n.style.bottom = 'calc(100% + 13px)'; // 12px above the bar's 1px top border
-        n.textContent = '예약됐어요. 아침 9시 오늘의 미션으로 가요';
+        n.textContent = '예약됐어요. 내일 아침 9시에 도착해요';
         bar.appendChild(n);
         setTimeout(() => n.remove(), 2000);
       }
@@ -820,7 +849,7 @@
         state.shareConsent = next;
         if (next && prev && prev.id === next.id && prev.status === 'pending' && next.requested_by_me) {
           if (next.status === 'accepted') showToast('둘 다 좋대요! 이제 올릴 수 있어요 ✨');
-          if (next.status === 'declined') showToast('이번 건 둘만 보기로 했어요. 카드는 사랑의 온도계 탭에 그대로 있어요.');
+          if (next.status === 'declined') showToast('이번 건 둘만 보기로 했어요. 카드는 홈 탭에 그대로 있어요.');
         } else if (next && next.status === 'pending' && !next.requested_by_me && (!prev || prev.id !== next.id)) {
           // 오늘의 미션 탭에서는 같은 문구의 동의 카드가 보이므로 토스트는 건너뛴다
           if (state.activeTab !== 'missions') {
@@ -1008,12 +1037,18 @@
           const t = ins.top; const nm = AREA_NAMES[t.key] || '';
           const d = Number(t.delta);
           const care = weekCareCount();
+          // v11.12: 온도가 37.0°C 이상이거나 지난번보다 올랐으면 칭찬만. '첫 배려' 권유는 배려 0회 + 37.0 미만 + 안 올랐을 때만.
+          const tv = Number(t.temp);
+          const rose = Number.isFinite(d) && t.delta != null && d > 0;
+          const warm = rose || (Number.isFinite(tv) && tv >= 37.0);
+          const careLine = care > 0 ? '서로를 위한 작은 배려가 ' + care + '회 기록됐어요!' : warm ? '' : '이번 주 첫 배려를 기록해 보세요!';
+          const tempLine = nm + ' ' + dispTemp(t.temp) + '°C' + (rose ? ', 지난번보다 ' + d.toFixed(1) + '도 올랐어요.' : warm ? '가 우리 사이를 데우고 있어요.' : '');
           body += rise(`
                 <div class="text-left" ${CARD} data-report-top>
                   <p style="font-size:13px" class="text-[#636E72]">이번 주 가장 높아진 온도</p>
                   <p class="font-extrabold mt-1" style="font-size:20px;color:#FF8A80">${esc(nm)}</p>
-                  <p class="mt-1.5 font-bold text-[#2D3436]" style="font-size:14px;line-height:1.55;word-break:keep-all" data-report-care="${care}">${care > 0 ? '서로를 위한 작은 배려가 ' + care + '회 기록됐어요!' : '이번 주 첫 배려를 기록해 보세요!'}</p>
-                  <p class="mt-1" style="font-size:13px;color:#636E72;line-height:1.55;word-break:keep-all">${esc(nm + ' ' + dispTemp(t.temp) + '°C' + (Number.isFinite(d) && t.delta != null && d > 0 ? ', 지난번보다 ' + d.toFixed(1) + '도 올랐어요.' : '가 우리 사이를 데우고 있어요.'))}</p>
+                  ${careLine ? `<p class="mt-1.5 font-bold text-[#2D3436]" style="font-size:14px;line-height:1.55;word-break:keep-all" data-report-care="${care}">${esc(careLine)}</p>` : ''}
+                  <p class="mt-1" style="font-size:13px;color:#636E72;line-height:1.55;word-break:keep-all" data-report-temp-line>${esc(tempLine)}</p>
                 </div>`);
         }
         if (paid) {
@@ -1086,13 +1121,11 @@
         return `
             <div class="fixed inset-0 z-50 bg-[#2D3436]/45 flex items-end sm:items-center justify-center p-4">
               <div class="bg-white rounded-3xl w-full max-w-[400px] p-5 shadow-2xl max-h-[92vh] overflow-y-auto space-y-4" data-report-modal>
-                <div class="flex items-start justify-between">
-                  <div>
-                    <h3 class="font-extrabold text-[#2D3436]" style="font-size:18px">우리사이 속마음 리포트</h3>
-                    <p class="mt-0.5" style="font-size:13px;color:#636E72">${esc(reportWeekLabel())}</p>
-                  </div>
-                  <button type="button" data-action="close-modals" class="text-sm font-bold text-[#636E72] px-2 py-1">닫기</button>
+                <div class="rp-head flex items-center justify-between" style="margin:-20px -20px 0;padding:16px 20px" data-report-head>
+                  <h3 class="font-extrabold text-[#2D3436]" style="font-size:18px;line-height:24px">우리사이 속마음 리포트</h3>
+                  <button type="button" data-action="close-modals" class="text-sm font-bold text-[#636E72] px-2 py-1 -mr-2">닫기</button>
                 </div>
+                <p style="font-size:13px;color:#636E72;margin-top:2px" data-report-week>${esc(reportWeekLabel())}</p>
                 ${body}
               </div>
             </div>`;
@@ -1644,7 +1677,7 @@
 
       // 1) 온도 재기 문항: 어떤 답이든 똑같이 끄덕 + 작은 반짝. 하트·박수는 영역을 끝냈을 때만.
       const TQ_ORDER = ['gr', 'ok', 'op', 'ac'];
-      const TQ_DONE = { gr: '성숙 온도 다 쟀어요!', ok: '벌써 절반 넘었어요!', op: '하나만 더 하면 끝!', ac: '다 했어요! 고마워요' };
+      const TQ_DONE = { gr: '표현 온도 다 쟀어요!', ok: '벌써 절반 넘었어요!', op: '하나만 더 하면 끝!', ac: '다 했어요! 고마워요' };
       let tqShown = null, tqFresh = false, tqNext = false, tqBusy = false;
       function tqProgress(n) {
         const total = TEMP_QS.length;
@@ -2168,16 +2201,16 @@
           }
           anim(mc, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.8) translateY(-6px)' }], { duration: 240, easing: E.out, fill: 'forwards' });
           await sleep(200); if (done()) return;
-          // 달력: 오늘 → 7일 뒤 → 14일 뒤
+          // 달력: 오늘 → 7일 뒤 (v11.12: 온도 재기 7일마다)
           anim(cal, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.06)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 320, easing: E.out, fill: 'forwards' });
           await sleep(260);
           const cn = $o('cn'), cs = $o('cs');
-          for (const [n, sub] of [['7', '일 뒤'], ['14', '일 뒤']]) {
+          for (const [n, sub] of [['7', '일 뒤']]) {
             await anim(cn, [{ transform: 'rotateX(0)', opacity: 1 }, { transform: 'rotateX(90deg)', opacity: 0.3 }], { duration: 110, easing: E.inout });
             cn.textContent = n; cs.textContent = sub;
             await anim(cn, [{ transform: 'rotateX(-90deg)', opacity: 0.3 }, { transform: 'rotateX(0)', opacity: 1 }], { duration: 150, easing: E.out });
           }
-          root.setAttribute('data-mission-cal', '14');
+          root.setAttribute('data-mission-cal', '7');
           await sleep(160); if (done()) return;
           // 다음 측정: 병의 하트가 온도계 구슬로 날아가고, 숫자가 한 번만 오름 (+0.3 × 5 = 최대 +1.5)
           const bulb = root.querySelector('.bulb2').getBoundingClientRect(), kk = (st.getBoundingClientRect().width / 390) || 1;
@@ -2344,7 +2377,7 @@
       }
 
       function renderGratitudeCard() {
-        const sent = gratitudeSentToday();
+        const sent = state.noteAgain ? null : gratitudeSentToday();
         const idx = state.gratitudeIdx;
         const gp = state.gratitudeParts;
         const canSend = !!gratitudeSentence(idx, gp);
@@ -2372,12 +2405,12 @@
                 <div class="mt-3.5 pt-3 border-t border-[#2D3436]/5">
                   ${!sent ? `
                     <button type="button" data-action="send-gratitude" ${canSend ? '' : 'disabled'} class="${canSend ? '' : 'opacity-60 '}w-full py-2.5 rounded-xl bg-[#FF8A80] hover:bg-[#F26D63] text-white text-xs font-extrabold shadow-sm transition-all">
-                      카톡으로 보내기
+                      다정함 쪽지 보내기 💌
                     </button>
                   ` : `
                     <div class="animate-pop flex items-center justify-between bg-[#E8F8F0] text-[#1E8449] px-3 py-2 rounded-xl text-xs font-bold" data-gratitude-stamp>
-                      <span>${tempLast() ? '오늘의 고마움 보냈어요. 온도가 올라갔어요 💛' : sent.bump > 0 || tempOn() ? '오늘의 고마움 보냈어요. 다음에 잴 때 온도에 담겨요 💛' : '오늘의 고마움 보냈어요 💛'}</span>
-                      ${Number(sent.streak) > 1 ? `<span class="shrink-0 ml-2 whitespace-nowrap" data-gratitude-streak>${Math.floor(Number(sent.streak))}일째 ✓</span>` : ''}
+                      <span data-note-sent>쪽지 보냈어요 ✓${Number(sent.streak) > 1 ? ` <span class="font-semibold" data-gratitude-streak>· ${Math.floor(Number(sent.streak))}일째</span>` : ''}</span>
+                      <button type="button" data-action="note-again" class="shrink-0 ml-2 whitespace-nowrap font-extrabold">한 장 더</button>
                     </div>
                   `}
                 </div>
@@ -2393,26 +2426,8 @@
         return q ? q[1].trim() : '';
       }
 
-      function renderMissionsTab() {
-        // 현재 내 역할에게 온 미션 + 공통 데일리 팁만 노출 (상대방 불만 0%)
-        const visibleMissions = withSelfMissions(state.missions.filter((m) => m.targetRole === 'BOTH' || m.targetRole === state.role));
-        const pendingCount = visibleMissions.filter((m) => !m.accepted).length;
-        const perchId = tmPickPerch(visibleMissions);
-
+      function missionCardHtml(m, perchId) {
         return `
-          <div class="flex-1 overflow-y-auto px-4 py-4 space-y-3.5" data-missions-scroll>
-            ${waitingBanner()}
-            <div class="flex items-center justify-between px-1 pt-1">
-              <h2 class="text-sm font-extrabold text-[#2D3436]">우리사이 온도를 데우는 오늘의 미션</h2>
-              <span class="text-xs font-semibold text-[#636E72]">대기 ${pendingCount}개</span>
-            </div>
-
-            ${visibleMissions.length === 0 ? `
-              <div class="bg-white rounded-2xl p-6 border border-[#FF8A80]/15 text-center">
-                <p class="text-sm font-bold text-[#2D3436]">아직 도착한 미션이 없어요</p>
-                <p class="text-xs text-[#9AA5A9] mt-1.5 leading-relaxed">사이봇 비밀방에서 마음을 전하면,<br />상대방에게만 따뜻한 미션으로 도착해요.</p>
-              </div>
-            ` : visibleMissions.map((m) => `
               <div class="${m.id === perchId ? '' : 'animate-pop '}bg-white rounded-2xl p-4 border ${!m.accepted && m.targetRole === state.role ? 'border-[#FF8A80] ring-2 ring-[#FF8A80]/15' : 'border-[#2D3436]/8'} shadow-[0_4px_16px_rgba(45,52,54,0.05)] relative" data-mission-card="${esc(m.id)}" data-mission-done="${m.accepted ? 1 : 0}"${m.id === perchId ? ' style="margin-top:44px"' : ''}>
                 ${m.id === perchId ? '<div class="tm-perch" data-mission-perch><div data-sb-slot="perch" data-sb-w="72"></div><div class="bub tail-r tm-bub" data-tm-bub></div></div>' : ''}
                 ${m.accepted && tmJust[m.id] ? '<div class="tm-stamp" data-mission-stamp><i>♥</i>미션 완료</div>' : ''}
@@ -2439,11 +2454,33 @@
                 </div>
                 </div>
               </div>
-            `).join('')}
+            `;
+      }
+
+      function renderMissionsTab() {
+        // 현재 내 역할에게 온 미션 + 공통 데일리 팁만 노출 (상대방 불만 0%)
+        const visibleMissions = withSelfMissions(state.missions.filter((m) => m.targetRole === 'BOTH' || m.targetRole === state.role));
+        const pendingCount = visibleMissions.filter((m) => !m.accepted).length;
+        const perchId = tmPickPerch(visibleMissions);
+
+        return `
+          <div class="flex-1 overflow-y-auto px-4 py-4 space-y-3.5" data-missions-scroll>
+            ${waitingBanner()}
+            ${renderPartnerProofs()}
+            ${renderNotesCard()}
+            <div class="flex items-center justify-between px-1 pt-1">
+              <h2 class="text-sm font-extrabold text-[#2D3436]">우리사이 온도를 데우는 오늘의 미션</h2>
+            </div>
+
+            ${visibleMissions.length === 0 ? `
+              <div class="bg-white rounded-2xl p-6 border border-[#FF8A80]/15 text-center">
+                <p class="text-sm font-bold text-[#2D3436]">아직 도착한 미션이 없어요</p>
+                <p class="text-xs text-[#9AA5A9] mt-1.5 leading-relaxed">사이봇 비밀방에서 마음을 전하면,<br />상대방에게만 따뜻한 미션으로 도착해요.</p>
+              </div>
+            ` : visibleMissions.map((m) => missionCardHtml(m, perchId)).join('')}
 
             ${renderHeartNotice()}
             ${renderConsentRequestCard()}
-            ${renderGratitudeCard()}
             <div class="bg-gradient-to-r from-[#FF8A80] to-[#FFA096] rounded-2xl p-4 text-white shadow-[0_6px_20px_rgba(255,138,128,0.28)]">
               <div class="flex items-center justify-between">
                 <div>
@@ -2465,8 +2502,9 @@
       function renderSaibotTab() {
         const list = state.chats[state.role] || [];
         return `
-          <div class="flex-1 flex flex-col min-h-0">
+          <div class="secret-dark${lastRenderedTab !== 'saibot' ? ' sd-enter' : ''} flex-1 flex flex-col min-h-0" data-secret-tab>
             <div id="chat-scroll" class="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+              <p class="font-semibold" style="font-size:13px;color:#A9AEC2" data-secret-top>🔒 나만 보는 방</p>
               <div class="flex items-start gap-2 animate-pop" data-saibot-bubble="secret">
                 <img src="${AVATAR_SRC}" alt="사이봇" class="w-8 h-8 rounded-full object-cover border border-[#FF8A80]/30 shrink-0" />
                 <div class="max-w-[85%] space-y-1.5">
@@ -2526,7 +2564,7 @@
                               ${!msg.sent ? `
                                 <button type="button" data-action="send-nudge" data-id="${esc(msg.id)}" data-idx="${k}" class="mt-2 w-full py-2 rounded-xl bg-[#FF8A80] hover:bg-[#F26D63] text-white text-xs font-extrabold shadow-sm transition-all">이걸로 보내기</button>
                               ` : `
-                                <div class="mt-2 w-full py-2 rounded-xl bg-[#FFF0EE] text-[#E0665B] text-xs font-bold text-center border border-[#FF8A80]/30" data-reserved>✓ 예약됨</div>
+                                <div class="mt-2 w-full py-1.5 text-center font-semibold" style="font-size:13px;color:#A9AEC2" data-reserved>🌙 내일 아침 도착 예정</div>
                               `}
                             </div>`).join('')}
                         </div>
@@ -2656,29 +2694,10 @@
         bumpMotion = requestAnimationFrame(step);
       }
 
-      function renderWarmthTab() {
-        const mySent = (state.chats[state.role] || []).filter((m) => m.sent);
+      // 홈 초대 코드: 연결 전에만 (시작하려면 필요). 연결되면 설정(⚙) 닉네임 바로 아래로.
+      function renderInviteCard() {
+        if (state.partnerJoined) return '';
         return `
-          <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-            <div class="bg-white rounded-3xl px-5 py-5 border border-[#FF8A80]/20 shadow-sm flex items-center gap-3" data-warmth-card>
-              <div class="relative shrink-0 w-[64px] h-[230px]" aria-hidden="true" data-warmth-thermo>
-                <div class="absolute left-[10px] top-0 bottom-[30px] w-4 bg-[#FFF0EE] rounded-t-full overflow-hidden">
-                  <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-[#FF8A80] from-[8px] to-[#FFAB91] rounded-t-full" data-warmth-bar data-warmth-axis="y" style="height:${warmthPct(shownTemp())}%"></div>
-                </div>
-                <div class="absolute bottom-0 left-0 w-[36px] h-[36px] rounded-full bg-[#FF8A80]"></div>
-                ${[30, 35, 38, 41, 45].map((v) => `<span class="absolute left-[34px] translate-y-1/2 text-[10px] leading-none text-[#B2BEC3]" style="bottom:${30 + 2 * tempPct(v)}px" data-warmth-tick>${v}</span>`).join('')}
-              </div>
-              <div class="flex-1 min-w-0 text-center">
-                <p class="text-xs font-bold text-[#FF8A80]">우리사이 온도</p>
-                <p class="mt-2 flex items-baseline justify-center gap-1.5 whitespace-nowrap"><span class="text-[48px] leading-none font-extrabold text-[#2D3436]" data-warmth-num>${dispTemp(shownTemp())}°C</span><span class="text-sm font-extrabold text-[#E0665B]" data-warmth-band>${esc(tempBand(dispTemp(shownTemp())).name)}</span></p>
-                ${tempDaysLeft() > 0 ? `<p class="text-xs text-[#636E72] mt-2" data-temp-next>다음 측정까지 ${tempDaysLeft()}일</p>` : ''}
-              </div>
-            </div>
-
-            ${renderTempTabCard()}
-            ${renderComboTabCard()}
-            ${renderReportTabCard()}
-
             <div class="bg-white rounded-2xl p-4 border border-[#2D3436]/8 shadow-sm space-y-3">
               <p class="text-xs font-bold text-[#2D3436]">우리 커플 초대 코드</p>
               <p class="text-[11px] text-[#9AA5A9]">${state.partnerJoined ? '두 분이 연결된 코드예요. 다른 사람은 들어올 수 없어요.' : '연인이 카카오로 로그인한 뒤 이 코드를 입력하면 연결돼요.'}</p>
@@ -2686,7 +2705,42 @@
                 <span class="font-mono font-extrabold text-base text-[#2D3436] tracking-wider">${esc(state.coupleCode)}</span>
                 <button type="button" data-action="copy-code" class="px-3 py-1.5 rounded-lg bg-[#FFF9F5] border border-[#FF8A80]/30 text-[11px] font-bold text-[#E0665B]">복사</button>
               </div>
+            </div>`;
+      }
+      // 홈: 오늘 내 미션 하나 (사이봇 말풍선 + [했어요 💛]) — 전체 목록은 오늘의 미션 탭
+      function renderHomeMission() {
+        if (!state.partnerJoined) return '';
+        const mine = withSelfMissions(state.missions.filter((m) => m.targetRole === 'BOTH' || m.targetRole === state.role));
+        const perchId = tmPickPerch(mine);
+        const m = mine.find((x) => x.id === perchId) || mine.find((x) => !x.accepted) || mine[0];
+        if (!m) return `
+            <div class="bg-white rounded-2xl p-5 border border-[#FF8A80]/15 text-center" data-home-mission-empty>
+              <p class="text-sm font-bold text-[#2D3436]">오늘의 미션은 아침 9시에 와요</p>
+            </div>`;
+        return missionCardHtml(m, perchId);
+      }
+
+      function renderWarmthTab() {
+        const mySent = (state.chats[state.role] || []).filter((m) => m.sent);
+        return `
+          <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+            <div class="bg-white rounded-3xl px-5 border border-[#FF8A80]/20 shadow-sm flex flex-col justify-center relative" style="height:120px" data-warmth-card>
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold text-[#FF8A80]">우리사이 온도</p>
+                ${tempDaysLeft() > 0 ? `<p class="text-[11px] text-[#636E72]" data-temp-next>다음 측정까지 ${tempDaysLeft()}일</p>` : ''}
+              </div>
+              <p class="mt-1 flex items-baseline gap-1.5 whitespace-nowrap"><span class="font-extrabold text-[#2D3436]" style="font-size:44px;line-height:1" data-warmth-num>${dispTemp(shownTemp())}°C</span><span class="text-sm font-extrabold text-[#E0665B]" data-warmth-band>${esc(tempBand(dispTemp(shownTemp())).name)}</span></p>
+              <div class="mt-3 h-2 bg-[#FFF0EE] rounded-full overflow-hidden" aria-hidden="true">
+                <div class="h-full bg-gradient-to-r from-[#FF8A80] to-[#FFAB91] rounded-full" data-warmth-bar data-warmth-axis="x" style="width:${warmthPct(shownTemp())}%"></div>
+              </div>
             </div>
+            ${renderInviteCard()}
+            ${renderHomeMission()}
+            ${state.partnerJoined ? renderGratitudeCard() : ''}
+
+            ${renderTempTabCard()}
+            ${renderComboTabCard()}
+            ${renderReportTabCard()}
 
             ${renderQuizTabCard()}
 
@@ -2724,7 +2778,7 @@
 
       // ---- v11.3: 우리사이 온도 (무료) ----
       // 두 사람이 따로 10문항을 푼다. 온도·부분 온도·설명은 서버(my_temp / submit_temp)가 정해서 보내 준다 — 앱은 답 배열이나
-      // 고마움·미션 개수를 받지 않는다. 측정은 14일에 한 번 (서버가 막는다). 고마움·미션은 다음 측정 때 한 번에 반영된다.
+      // 고마움·미션 개수를 받지 않는다. 측정은 7일에 한 번 (v11.12, 서버 temp_config.interval_days가 막는다). 고마움·미션은 다음 측정 때 한 번에 반영된다.
       // my_temp: {status: 'not_started' | 'waiting' | 'done', days_left, next_on, last: null | {total, measured_on, areas: [{key, label, temp, why, todo}]}}
       // 문항 출처: 『긍정학개론』 — 고마움(1-2), 그럴 수 있지(3-5), 고정관념 내려놓기(6-8), 책임(9-10). 순서를 바꾸면 SQL의 v_map도 같이 바꿔야 한다.
       // v11.5 문항: v11-4 문항에서 출발, 『긍정학개론』 개념이 안 보이던 2·3·5·8번만 다듬었다. 보기 3개(0번이 가장 따뜻한 쪽)와
@@ -2768,7 +2822,8 @@
         const head = document.querySelector('[data-header-temp]');
         tempRise = null;
         if (warmthMotion) { cancelAnimationFrame(warmthMotion); warmthMotion = null; }
-        const host = num.parentElement; host.style.position = 'relative';
+        const card = num.closest('[data-warmth-card]');
+        const host = card || num.parentElement; host.style.position = 'relative';
         if (r.capped) {
           const b = document.createElement('span'); b.className = 'rise-cap'; b.textContent = '이번 회차 최대치예요'; host.appendChild(b);
           setTimeout(() => b.remove(), SB_RM ? 0 : 1800);
@@ -2780,12 +2835,13 @@
         num.textContent = dispTemp(r.from) + '°C';
         const chip = document.createElement('span'); chip.className = 'rise-chip'; chip.setAttribute('data-rise-chip', '');
         chip.textContent = '+' + (r.to - r.from).toFixed(1) + '°C';
-        chip.style.left = (num.offsetLeft + num.offsetWidth - 14) + 'px'; chip.style.top = (num.offsetTop - 16) + 'px';
+        if (card) { chip.style.right = '20px'; chip.style.top = '46px'; }
+        else { chip.style.left = (num.offsetLeft + num.offsetWidth - 14) + 'px'; chip.style.top = (num.offsetTop - 16) + 'px'; }
         host.appendChild(chip);
         setTimeout(() => chip.remove(), 950);
         const ease = (t) => 1 - Math.pow(1 - t, 4); // ≈ cubic-bezier(.22,1,.36,1)
         const t0 = performance.now();
-        if (bar) { bar.style.transition = 'height 600ms cubic-bezier(.22,1,.36,1)'; bar.style.height = warmthPct(r.to) + '%'; }
+        if (bar) { const ax = bar.dataset.warmthAxis === 'y' ? 'height' : 'width'; bar.style.transition = ax + ' 600ms cubic-bezier(.22,1,.36,1)'; bar.style[ax] = warmthPct(r.to) + '%'; }
         const step = (now) => {
           const k = Math.min(1, (now - t0) / 600);
           const v = dispTemp(r.from + (r.to - r.from) * ease(k));
@@ -3109,7 +3165,7 @@
         } else {
           const pending = c && c.status === 'pending';
           action = `
-                ${c && c.status === 'declined' ? '<p class="text-xs font-bold text-[#636E72] text-center leading-relaxed">이번 건 둘만 보기로 했어요. 카드는 사랑의 온도계 탭에 그대로 있어요.</p>' : ''}
+                ${c && c.status === 'declined' ? '<p class="text-xs font-bold text-[#636E72] text-center leading-relaxed">이번 건 둘만 보기로 했어요. 카드는 홈 탭에 그대로 있어요.</p>' : ''}
                 <button type="button" data-action="request-share" ${pending ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-[#FF8A80] hover:bg-[#F26D63] text-white text-xs font-extrabold shadow-sm transition-all ${pending ? 'opacity-60' : ''}">올려도 될지 물어보기</button>`;
         }
         return `
@@ -3130,6 +3186,8 @@
 
       function renderModals() {
         let html = '';
+        if (state.phase === 'ready' && state.proofSheet) html += renderProofSheet();
+        else if (state.phase === 'ready' && !state.showCombo && !state.showReport && !state.tempView && !state.showSettings) html += renderNoteSheet();
         if (state.showCombo) html += renderComboModal();
         if (state.showReport && reportVisible()) html += renderReportModal();
         if (state.tempView) html += renderTempScreen();
@@ -3148,15 +3206,11 @@
                       <label class="block font-bold text-[#636E72] mb-1">내 닉네임</label>
                       <input id="set-my-name" type="text" value="${esc(state.myName)}" maxlength="12" class="w-full px-3 py-2.5 rounded-xl bg-[#FFF9F5] border border-[#FF8A80]/30 text-sm font-semibold text-[#2D3436] focus:outline-none focus:ring-2 focus:ring-[#FF8A80]/40" />
                     </div>
-                    <div class="flex items-center justify-between rounded-xl bg-[#FFF9F5] border border-[#FF8A80]/15 px-3 py-2.5">
-                      <span class="font-bold text-[#636E72]">연인</span>
-                      <span class="text-sm font-semibold text-[#2D3436]">${state.partnerJoined ? esc(state.partnerName) : '아직 연결 전이에요'}</span>
-                    </div>
                     <button type="button" data-action="save-settings" class="w-full py-2.5 rounded-xl bg-[#FF8A80] text-white text-xs font-extrabold">닉네임 저장</button>
                   </div>
 
-                  <div class="rounded-2xl bg-[#FFF9F5] border border-[#FF8A80]/20 p-3.5 space-y-2">
-                    <p class="font-bold text-[#2D3436]">우리 초대 코드</p>
+                  <div class="rounded-2xl bg-[#FFF9F5] border border-[#FF8A80]/20 p-3.5 space-y-2" data-settings-invite>
+                    <p class="font-bold text-[#2D3436]">우리 커플 초대 코드</p>
                     <p class="text-[11px] text-[#9AA5A9] leading-relaxed">${state.partnerJoined ? '두 분이 연결된 코드예요. 다른 사람은 들어올 수 없어요.' : '연인이 카카오로 로그인한 뒤 이 코드를 입력하면 연결돼요.'}</p>
                     <div class="flex items-center justify-between gap-2 pt-0.5">
                       <span class="font-mono font-extrabold text-base text-[#2D3436] tracking-wider">${esc(state.coupleCode)}</span>
@@ -3165,6 +3219,10 @@
                         <button type="button" data-action="share-code" class="px-3 py-1.5 rounded-lg bg-white border border-[#FF8A80]/30 text-[11px] font-bold text-[#E0665B]">공유</button>
                       </div>
                     </div>
+                  </div>
+                  <div class="flex items-center justify-between rounded-xl bg-[#FFF9F5] border border-[#FF8A80]/15 px-3 py-2.5">
+                      <span class="font-bold text-[#636E72]">연인</span>
+                      <span class="text-sm font-semibold text-[#2D3436]">${state.partnerJoined ? esc(state.partnerName) : '아직 연결 전이에요'}</span>
                   </div>
 
                   ${SHOW_SECRET_REPORT_TOGGLE && paywallOn() && state.partnerJoined ? `
@@ -3298,6 +3356,10 @@
 
           <!-- 하단 모바일 네비게이션 바 -->
           <nav class="shrink-0 bg-white border-t border-[#FF8A80]/15 px-3 pt-2 safe-bottom grid grid-cols-3 gap-1 z-20">
+            <button type="button" data-action="switch-tab" data-tab="warmth" class="py-2 rounded-2xl flex flex-col items-center gap-0.5 transition-colors ${state.activeTab === 'warmth' ? 'bg-[#FFF0EE] text-[#E0665B]' : 'text-[#636E72]'}">
+              <span class="text-base leading-none">🏠</span>
+              <span class="text-[11px] font-bold">홈</span>
+            </button>
             <button type="button" data-action="switch-tab" data-tab="missions" class="relative py-2 rounded-2xl flex flex-col items-center gap-0.5 transition-colors ${state.activeTab === 'missions' ? 'bg-[#FFF0EE] text-[#E0665B]' : 'text-[#636E72]'}">
               <span class="text-base leading-none">💌</span>
               <span class="text-[11px] font-bold">오늘의 미션</span>
@@ -3306,10 +3368,6 @@
             <button type="button" data-action="switch-tab" data-tab="saibot" class="py-2 rounded-2xl flex flex-col items-center gap-0.5 transition-colors ${state.activeTab === 'saibot' ? 'bg-[#FFF0EE] text-[#E0665B]' : 'text-[#636E72]'}">
               <span class="text-base leading-none">👼</span>
               <span class="text-[11px] font-bold">사이봇 비밀방</span>
-            </button>
-            <button type="button" data-action="switch-tab" data-tab="warmth" class="py-2 rounded-2xl flex flex-col items-center gap-0.5 transition-colors ${state.activeTab === 'warmth' ? 'bg-[#FFF0EE] text-[#E0665B]' : 'text-[#636E72]'}">
-              <span class="text-base leading-none">🌡️</span>
-              <span class="text-[11px] font-bold">사랑의 온도계</span>
             </button>
           </nav>
           ${renderModals()}
@@ -3323,6 +3381,14 @@
         lastRenderedTab = state.activeTab;
         playRise();
         sbAfterRender();
+        const tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute('content', state.activeTab === 'saibot' ? '#1E2233' : '#FFF9F5');
+        const rm = document.querySelector('[data-report-modal]');
+        if (rm) {
+          const head = rm.querySelector('[data-report-head]');
+          if (head) head.classList.toggle('is-scrolled', rm.scrollTop > 0);
+          if (!rm.__rh) { rm.__rh = true; rm.addEventListener('scroll', () => { const h = rm.querySelector('[data-report-head]'); if (h) h.classList.toggle('is-scrolled', rm.scrollTop > 0); }, { passive: true }); }
+        }
       }
 
       // 이벤트 위임
@@ -3339,7 +3405,7 @@
         paywallCheckedAt = 0;
         applyCouple(c);
         loadLocalForUser();
-        if (state.role === 'B' && !localStorage.getItem(localKey())) state.activeTab = 'missions';
+        state.activeTab = 'warmth'; // v11.12: 앱을 열면 홈 (온도 + 오늘의 미션 한 화면)
         saveState();
         render();
         await syncFromSupabase();
@@ -3514,14 +3580,31 @@
           render();
           showReserveNotice();
           addSelfMission();
-        } else if (action === 'accept-mission') {
-          const id = btn.getAttribute('data-id');
+        } else if (action === 'accept-mission' || action === 'proof-send' || action === 'proof-skip') {
+          let id = btn.getAttribute('data-id');
+          let btn2 = btn;
+          let proof = null;
+          if (action === 'accept-mission') {
+            const dm = state.missions.find((m) => m.id === id);
+            const isSelf = (state.selfMissions || []).some((m) => m.id === id);
+            if (!isSelf && dm && !dm.accepted && !dm.accepting && !tmBusy.has(id)) { openProofSheet(id); return; }
+          } else {
+            const ps = state.proofSheet; if (!ps) return;
+            id = ps.id;
+            const memoEl = document.getElementById('proof-memo');
+            if (memoEl) ps.memo = memoEl.value.slice(0, 40);
+            if (action === 'proof-send') proof = { memo: ps.memo.trim(), photo: ps.photo };
+            state.proofSheet = null;
+            render();
+            if (ps.preview) setTimeout(() => { try { URL.revokeObjectURL(ps.preview); } catch (_e) {} }, 0);
+            btn2 = document.querySelector('[data-action="accept-mission"][data-id="' + CSS.escape(id) + '"]') || btn;
+          }
           const selfM = (state.selfMissions || []).find((m) => m.id === id);
           const anyM = selfM || state.missions.find((m) => m.id === id);
           if (!anyM || anyM.accepted || anyM.accepting || tmBusy.has(id)) return;
           tmBusy.add(id);
           let fx = false;
-          try { fx = await tmDoneFx(id, btn); } catch (_e) {}
+          try { fx = await tmDoneFx(id, btn2); } catch (_e) {}
           tmBusy.delete(id);
           if (selfM) {
             if (selfM.accepted || selfM.accepting) return;
@@ -3576,8 +3659,9 @@
             mission.accepting = false;
             saveState();
             render();
-            if (!fx) showToast(tempLast() ? '미션 완료! 온도가 올라갔어요 💛' : '미션 완료! 다음에 잴 때 온도에 담겨요 💛');
+            if (!fx && !(proof && (proof.memo || proof.photo))) showToast(tempLast() ? '미션 완료! 온도가 올라갔어요 💛' : '미션 완료! 다음에 잴 때 온도에 담겨요 💛');
             bumpLiveTemp();
+            if (proof && (proof.memo || proof.photo)) saveProof(id, proof);
           } catch (_e) {
             mission.accepting = false;
             mission.accepted = false;
@@ -3773,7 +3857,7 @@
             const c = await rpc('respond_share_consent', { p_id: id, p_accept: accept });
             state.shareConsent = c && c.id ? c : null;
             render();
-            showToast(accept ? '둘 다 좋대요! 이제 올릴 수 있어요 ✨' : '이번 건 둘만 보기로 했어요. 카드는 사랑의 온도계 탭에 그대로 있어요.');
+            showToast(accept ? '둘 다 좋대요! 이제 올릴 수 있어요 ✨' : '이번 건 둘만 보기로 했어요. 카드는 홈 탭에 그대로 있어요.');
           } catch (_e) {
             showToast('잠시 후 다시 시도해 주세요');
           }
@@ -3860,17 +3944,30 @@
           focusGratitudeFill();
           if (i !== -1) tgPicked();
         } else if (action === 'send-gratitude') {
-          if (gratitudeSentToday() || sendingGratitude) return;
+          // v11.12: 카톡으로 나가지 않는다. 쪽지가 연인 앱으로 가고, 그날 첫 쪽지만 온도 +0.2 (서버 send_note)
+          if (sendingGratitude || (gratitudeSentToday() && !state.noteAgain)) return;
           const sentence = currentGratitudeSentence();
           if (!sentence) return;
-          // 문장만 보낸다 (링크 없이)
-          const msg = sentence;
-          // 공유창은 탭 직후 바로 (앞에 await 없음)
           sendingGratitude = true;
-          shareOrCopy({ text: msg }, msg).then((r) => {
-            if (r !== 'shared' && r !== 'copied') { sendingGratitude = false; return; }
-            return recordGratitude().finally(() => { sendingGratitude = false; });
-          });
+          sendNote(sentence, noteFlyFx()).finally(() => { sendingGratitude = false; });
+        } else if (action === 'note-again') {
+          state.noteAgain = true;
+          state.gratitudeIdx = -1;
+          state.gratitudeParts = gratitudePartsFor(-1);
+          render();
+        } else if (action === 'note-thanks') {
+          const id = btn.getAttribute('data-id');
+          noteMarkLocal(id);
+          const n = (state.notes || []).find((x) => x.id === id);
+          if (n) n.seen = true;
+          render();
+          sbFetchQuiet('rpc/mark_note_seen', { method: 'POST', body: JSON.stringify({ p_id: id }) });
+        } else if (action === 'proof-cancel') {
+          closeProofSheet();
+          render();
+        } else if (action === 'proof-photo-clear') {
+          if (state.proofSheet) { if (state.proofSheet.preview) URL.revokeObjectURL(state.proofSheet.preview); state.proofSheet.photo = null; state.proofSheet.preview = ''; }
+          render();
         } else if (action === 'copy-code') {
           try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -3898,6 +3995,20 @@
         if (full) return full.slice(3);
         return raw.toUpperCase().replace(/^\s*S2-?/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
       }
+      document.addEventListener('change', async (e) => {
+        if (!e.target || e.target.id !== 'proof-file' || !state.proofSheet) return;
+        const f = e.target.files && e.target.files[0];
+        if (!f || !/^image\//.test(f.type || 'image/')) return;
+        const ps = state.proofSheet;
+        const memoEl = document.getElementById('proof-memo'); if (memoEl) ps.memo = memoEl.value.slice(0, 40);
+        let blob = null;
+        try { blob = await compressImage(f); } catch (_e) {}
+        if (!blob) { showToast('사진을 줄이지 못했어요. 다른 사진으로 해 주세요'); return; }
+        if (state.proofSheet !== ps) return;
+        if (ps.preview) { try { URL.revokeObjectURL(ps.preview); } catch (_e) {} }
+        ps.photo = blob; ps.preview = URL.createObjectURL(blob);
+        render();
+      });
       document.addEventListener('input', (e) => {
         if (e.target && e.target.id === 'ob-code') {
           const rest = joinRestFrom(e.target.value);
@@ -3907,6 +4018,10 @@
         if (e.target && e.target.id === 'ob-my-name') state.obName = e.target.value.slice(0, 12);
         if (e.target && e.target.id === 'emotion-input') {
           state.draftInput = e.target.value;
+        }
+        if (e.target && e.target.id === 'proof-memo' && state.proofSheet) {
+          state.proofSheet.memo = e.target.value.slice(0, 40);
+          const cnt = document.querySelector('[data-proof-count]'); if (cnt) cnt.textContent = state.proofSheet.memo.length + '/40';
         }
         if (e.target && e.target.id === 'gratitude-text') {
           // 칸이 비면 회색 '___'가 다시 보이도록 남은 <br> 정리
@@ -3986,31 +4101,219 @@
         } catch (_e) {}
       }
 
-      // 보낸 날만 기록 (문장은 서버로 보내지 않음). 서버가 온도를 올려 주면 같은 1.2초 모션.
-      async function recordGratitude() {
+      // v11.12 다정함 쪽지: 입력한 문장이 작은 쪽지가 되어 0.5초 동안 위로 24px 날아가며 작아지고 사라진다
+      function noteFlyFx() {
+        const ed = document.getElementById('gratitude-text');
+        if (!ed || SB_RM) return Promise.resolve();
+        const r = ed.getBoundingClientRect();
+        const n = document.createElement('div');
+        n.className = 'note-fly'; n.setAttribute('data-note-fly', '');
+        n.textContent = ed.textContent;
+        n.style.left = r.left + 'px'; n.style.top = r.top + 'px'; n.style.width = r.width + 'px';
+        document.body.appendChild(n);
+        ed.style.visibility = 'hidden';
+        const an = n.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-24px) scale(.6)', opacity: 0 }], { duration: 500, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+        return an.finished.catch(() => {}).then(() => n.remove());
+      }
+      async function sendNote(sentence, fly) {
         const prev = state.warmthTemp;
-        let bump = 0, streak = 0;
+        let r = null;
         try {
-          const r = await rpc('send_gratitude', {});
-          const k = Number(r && r.streak);
-          if (Number.isFinite(k) && k > 0) streak = Math.min(9999, Math.floor(k));
-          const t = Number(r && r.warmth_temp);
-          if (!Number.isNaN(t)) state.warmthTemp = t;
-          const n = Number(r && r.completed_count);
-          if (!Number.isNaN(n)) state.completedCount = n;
-          const b = Number(r && r.bump);
-          bump = Math.max(0, Number((Number.isNaN(b) ? state.warmthTemp - prev : b).toFixed(1)));
+          r = await rpc('send_note', { p_id: 'n-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), p_body: sentence });
         } catch (_e) {
-          // 마이그레이션 전이거나 네트워크 오류: 메시지는 이미 나갔으니 보냄 표시만 하고 온도는 그대로
+          await fly;
+          const ed = document.getElementById('gratitude-text'); if (ed) ed.style.visibility = '';
+          showToast('쪽지를 못 보냈어요. 잠시 후 다시 해 주세요');
+          return;
         }
+        await fly;
+        let bump = 0, streak = 0;
+        const k = Number(r && r.streak);
+        if (Number.isFinite(k) && k > 0) streak = Math.min(9999, Math.floor(k));
+        const t = Number(r && r.warmth_temp);
+        if (!Number.isNaN(t)) state.warmthTemp = t;
+        const n = Number(r && r.completed_count);
+        if (!Number.isNaN(n)) state.completedCount = n;
+        const b = Number(r && r.bump);
+        bump = Math.max(0, Number((Number.isNaN(b) ? state.warmthTemp - prev : b).toFixed(1)));
         try { localStorage.setItem(gratitudeKey(), JSON.stringify({ day: kstDay(), bump: bump, streak: streak })); } catch (_e) {}
+        state.noteAgain = false;
         state.gratitudeIdx = 0;
         state.gratitudeParts = gratitudePartsFor(0);
         bumpLiveTemp();
-        tgHold = true;
         render();
-        tgSentFx();
         if (bump > 0) startWarmthBump(prev);
+      }
+
+      // ---- v11.12 받은 쪽지 (연인 앱): 앱을 열면 아래에서 시트로 한 번, 오늘의 미션 탭에는 계속 남는다 ----
+      let notesCheckedAt = 0, noteSheetAnim = '';
+      function noteSeenKey() { return 'urisai_notes_seen_' + (state.userId || ''); }
+      function noteSeenLocal(id) { try { return (JSON.parse(localStorage.getItem(noteSeenKey()) || '[]')).includes(id); } catch (_e) { return false; } }
+      function noteMarkLocal(id) { try { const a = JSON.parse(localStorage.getItem(noteSeenKey()) || '[]'); if (!a.includes(id)) a.push(id); localStorage.setItem(noteSeenKey(), JSON.stringify(a.slice(-60))); } catch (_e) {} }
+      async function refreshNotes(force) {
+        if (state.phase !== 'ready' || !state.partnerJoined) return false;
+        if (!force && Date.now() - notesCheckedAt < 15000) return false;
+        notesCheckedAt = Date.now();
+        const rows = await sbFetchQuiet('rpc/my_notes', { method: 'POST', body: '{}' });
+        const next = Array.isArray(rows) ? rows.slice(0, 30).map((r) => ({ id: String(r.id || ''), body: String(r.body || ''), from: String(r.from || ''), at: String(r.created_at || ''), seen: Boolean(r.seen) || noteSeenLocal(String(r.id || '')) })) : null;
+        const changed = JSON.stringify(next) !== JSON.stringify(state.notes || null);
+        state.notes = next;
+        return changed;
+      }
+      function kstDateOf(iso) { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : ''; }
+      function noteWhen(iso) {
+        const d = kstDateOf(iso); const today = kstDay();
+        const y = new Date(Date.parse(today + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+        if (d === today) return '오늘'; if (d === y) return '어제';
+        return d ? Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일' : '';
+      }
+      function renderNoteSheet() {
+        const n = (state.notes || []).slice().reverse().find((x) => x.id && !x.seen);
+        if (!n) return '';
+        const first = noteSheetAnim !== n.id; noteSheetAnim = n.id;
+        return `
+            <div class="fixed inset-0 z-50 bg-[#2D3436]/45 flex items-end justify-center" data-note-sheet-wrap>
+              <div class="${first ? 'note-up ' : ''}bg-white w-full relative" style="max-width:400px;margin:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:24px;padding:22px 20px 20px;box-shadow:0 12px 40px rgba(45,52,54,.18)" data-note-sheet="${esc(n.id)}">
+                <div style="position:absolute;top:16px;right:16px;width:48px;height:48px" aria-hidden="true">
+                  <img src="${AVATAR_SRC}" alt="" style="width:48px;height:48px;border-radius:16px;object-fit:cover" /><span class="note-heart">♥</span>
+                </div>
+                <p style="font-size:13px;color:#FF8A80;font-weight:700;padding-right:60px">${esc((n.from || state.partnerName || '연인') + '님이 쪽지를 보냈어요')}</p>
+                <p style="font-size:17px;font-weight:700;line-height:1.5;color:#2D3436;margin-top:10px;padding-right:56px;word-break:keep-all;overflow-wrap:anywhere" data-note-body>${esc(n.body)}</p>
+                <button type="button" data-action="note-thanks" data-id="${esc(n.id)}" class="w-full text-white font-extrabold" style="height:48px;background:#FF8A80;border-radius:16px;margin-top:20px;font-size:15px">고마워 ♥</button>
+              </div>
+            </div>`;
+      }
+      function renderNotesCard() {
+        const ns = (state.notes || []).slice(0, 3);
+        if (!ns.length) return '';
+        return `
+            <div class="bg-white rounded-2xl p-4 border border-[#FF8A80]/30 shadow-sm" data-notes-card>
+              <span class="text-[11px] font-bold text-[#FF8A80] bg-[#FFF0EE] px-2.5 py-0.5 rounded-full">받은 쪽지 💌</span>
+              <div class="mt-2.5 space-y-2">
+                ${ns.map((n) => `<div class="bg-[#FFF0EE] px-3 py-2.5" style="border-radius:14px" data-note-item>
+                  <p class="text-[14px] font-bold text-[#2D3436] leading-relaxed" style="word-break:keep-all;overflow-wrap:anywhere">${esc(n.body)}</p>
+                  <p class="text-[11px] text-[#636E72] mt-1">${esc((n.from || state.partnerName) + ' · ' + noteWhen(n.at))}</p>
+                </div>`).join('')}
+              </div>
+            </div>`;
+      }
+
+      // ---- v11.12 미션 인증: [했어요 💛] → 한 줄 메모(40자) + 사진(기기에서 200KB 이하로 줄여서 비공개 버킷) — 둘 다 선택 ----
+      const PROOF_BUCKET = 'mission-proofs';
+      const proofUrls = {}; const proofSeenFx = new Set();
+      let proofsCheckedAt = 0, proofSheetAnim = '';
+      function openProofSheet(id) { state.proofSheet = { id: id, memo: '', photo: null, preview: '', busy: false }; render(); }
+      function closeProofSheet() { const ps = state.proofSheet; if (ps && ps.preview) { try { URL.revokeObjectURL(ps.preview); } catch (_e) {} } state.proofSheet = null; }
+      function renderProofSheet() {
+        const ps = state.proofSheet; if (!ps) return '';
+        const m = state.missions.find((x) => x.id === ps.id);
+        const first = proofSheetAnim !== ps.id; proofSheetAnim = ps.id;
+        return `
+            <div class="fixed inset-0 z-50 bg-[#2D3436]/45 flex items-end justify-center" data-proof-sheet-wrap>
+              <div class="${first ? 'note-up ' : ''}bg-white w-full relative" style="max-width:400px;margin:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:24px;padding:20px" data-proof-sheet>
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="font-extrabold text-[#2D3436]" style="font-size:16px">미션 완료! 한 줄 남길까요?</p>
+                    <p class="text-[12px] text-[#636E72] mt-0.5 truncate">${esc(m ? m.title : '')}</p>
+                  </div>
+                  <button type="button" data-action="proof-cancel" class="text-sm font-bold text-[#636E72] px-1 py-1 shrink-0">닫기</button>
+                </div>
+                <div class="flex items-center gap-2 mt-3.5">
+                  <input id="proof-memo" type="text" maxlength="40" value="${esc(ps.memo)}" placeholder="한 줄 남기기 (선택)" class="flex-1 min-w-0 px-3 bg-[#FFF9F5] border border-[#FF8A80]/30 text-[14px] text-[#2D3436] focus:outline-none focus:border-[#FF8A80]" style="height:48px;border-radius:14px" />
+                  <label for="proof-file" class="shrink-0 flex items-center justify-center bg-[#FFF9F5] border border-[#FF8A80]/30 text-[20px] cursor-pointer" style="width:48px;height:48px;border-radius:14px" aria-label="사진 추가" data-proof-photo-btn>📷</label>
+                  <input id="proof-file" type="file" accept="image/*" class="hidden" />
+                </div>
+                <p class="text-right text-[11px] text-[#9AA5A9] mt-1" data-proof-count>${ps.memo.length}/40</p>
+                ${ps.preview ? `<div class="relative mt-1" style="width:88px;height:88px" data-proof-preview>
+                  <img src="${ps.preview}" alt="" style="width:88px;height:88px;object-fit:cover;border-radius:16px" />
+                  <button type="button" data-action="proof-photo-clear" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#2D3436] text-white text-xs font-bold" aria-label="사진 빼기">×</button>
+                </div>` : ''}
+                <button type="button" data-action="proof-send" ${ps.busy ? 'disabled' : ''} class="w-full text-white font-extrabold mt-3" style="height:48px;background:#FF8A80;border-radius:16px;font-size:15px">보내기</button>
+                <button type="button" data-action="proof-skip" class="w-full mt-1.5 py-2 text-[13px] font-semibold text-[#636E72]">그냥 완료할게요</button>
+              </div>
+            </div>`;
+      }
+      async function compressImage(file) {
+        let src;
+        try { src = await createImageBitmap(file); }
+        catch (_e) { src = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); }
+        const W = src.width, H = src.height;
+        const s0 = Math.min(1, 1080 / Math.max(W, H));
+        let w = Math.max(1, Math.round(W * s0)), h = Math.max(1, Math.round(H * s0));
+        for (let round = 0; round < 6; round++) {
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(src, 0, 0, w, h);
+          for (let q = 0.85; q >= 0.44; q -= 0.1) {
+            const b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', q));
+            if (b && b.size <= 200 * 1024) return b;
+          }
+          w = Math.round(w * 0.8); h = Math.round(h * 0.8);
+        }
+        return null;
+      }
+      async function storageFetch(path, opts) {
+        const token = await accessToken();
+        if (!token) throw new Error('not-signed-in');
+        const o = opts || {};
+        return fetch(DEFAULT_SUPABASE_URL + '/storage/v1/' + path, Object.assign({}, o, { headers: Object.assign({ apikey: DEFAULT_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token }, o.headers || {}) }));
+      }
+      const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
+      async function uploadProofPhoto(id, blob) {
+        const name = String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+        const path = state.coupleCode + '/' + state.userId + '/' + name;
+        const r = await storageFetch('object/' + PROOF_BUCKET + '/' + encPath(path), { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'x-upsert': 'false' }, body: blob });
+        if (!r.ok) throw new Error('upload-failed');
+        return path;
+      }
+      async function signedProofUrl(path) {
+        if (proofUrls[path]) return proofUrls[path];
+        const r = await storageFetch('object/sign/' + PROOF_BUCKET + '/' + encPath(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 }) });
+        if (!r.ok) return '';
+        const j = await r.json().catch(() => null);
+        const u = j && (j.signedURL || j.signedUrl);
+        if (!u) return '';
+        proofUrls[path] = /^https?:/.test(u) ? u : DEFAULT_SUPABASE_URL + '/storage/v1' + (u.startsWith('/') ? u : '/' + u);
+        return proofUrls[path];
+      }
+      async function saveProof(id, proof) {
+        try {
+          let photo = null;
+          if (proof.photo) photo = await uploadProofPhoto(id, proof.photo);
+          await rpc('add_mission_proof', { p_id: id, p_memo: proof.memo || null, p_photo: photo });
+          showToast('인증을 보냈어요 💛');
+        } catch (_e) {
+          showToast('인증은 못 보냈어요. 미션은 완료됐어요');
+        }
+      }
+      async function refreshProofs(force) {
+        if (state.phase !== 'ready' || !state.partnerJoined) return false;
+        if (!force && Date.now() - proofsCheckedAt < 15000) return false;
+        proofsCheckedAt = Date.now();
+        const rows = await sbFetchQuiet('rpc/my_partner_proofs', { method: 'POST', body: '{}' });
+        const next = Array.isArray(rows) ? rows.slice(0, 10).map((r) => ({ id: String(r.id || ''), title: String(r.title || ''), memo: r.memo ? String(r.memo) : '', photo: r.photo ? String(r.photo) : '', from: String(r.from || ''), at: String(r.created_at || '') })) : null;
+        const changed = JSON.stringify(next) !== JSON.stringify(state.partnerProofs || null);
+        state.partnerProofs = next;
+        (next || []).filter((p) => p.photo && !proofUrls[p.photo]).slice(0, 3).forEach((p) => { signedProofUrl(p.photo).then((u) => { if (u && state.activeTab === 'missions' && !isUserTyping()) render(); }); });
+        return changed;
+      }
+      function renderPartnerProofs() {
+        const ps = (state.partnerProofs || []).slice(0, 3);
+        if (!ps.length) return '';
+        return ps.map((p) => {
+          const fx = !proofSeenFx.has(p.id); proofSeenFx.add(p.id);
+          const url = p.photo ? proofUrls[p.photo] : '';
+          return `
+            <div class="bg-white rounded-2xl p-4 border border-[#FF8A80]/30 shadow-sm" data-proof-card="${esc(p.id)}">
+              <div class="flex items-center gap-2">
+                <img src="${AVATAR_SRC}" alt="사이봇" class="${fx ? 'zzan ' : ''}w-9 h-9 rounded-full object-cover border border-[#FF8A80]/30 shrink-0" />
+                <span class="${fx ? 'zzan ' : ''}bg-[#FFF0EE] text-[#E0665B] font-extrabold px-3 py-1 rounded-2xl rounded-tl-sm text-[13px]" data-zzan>짠!</span>
+              </div>
+              <p class="mt-2.5 font-extrabold text-[#2D3436]" style="font-size:14px">${esc((p.from || state.partnerName) + '님이 미션을 했어요')}</p>
+              <p class="text-[12px] text-[#636E72] mt-0.5">${esc(p.title)} · ${esc(noteWhen(p.at))}</p>
+              ${p.photo ? (url ? `<img src="${esc(url)}" alt="미션 인증 사진" class="mt-3 w-full" style="aspect-ratio:1/1;object-fit:cover;border-radius:16px" data-proof-photo />` : '<div class="mt-3 w-full bg-[#FFF0EE] animate-pulse" style="aspect-ratio:1/1;border-radius:16px"></div>') : ''}
+              ${p.memo ? `<p class="mt-2.5 text-[#2D3436] font-semibold" style="font-size:15px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere" data-proof-memo>${esc(p.memo)}</p>` : ''}
+            </div>`;
+        }).join('');
       }
 
       // 실제 보이는 높이(--app-h)와, 안드로이드에서 시스템 내비 바 뒤까지 그릴 때의 바닥 여백(--nav-floor)
