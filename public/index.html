@@ -262,6 +262,14 @@
     .hdr-in-light{animation:hdrLight .3s cubic-bezier(.22,1,.36,1)}
     @keyframes hdrDark{from{background:#FFF9F5}to{background:#1E2233}}
     @keyframes hdrLight{from{background:#1E2233}to{background:#FFF9F5}}
+    .nav-dark{background:#1E2233!important;border-color:rgba(169,174,194,.16)!important}
+    .nav-dark .text-\[\#636E72\]{color:#A9AEC2!important}
+    .nav-dark .bg-\[\#FFF0EE\]{background:rgba(255,138,128,.16)!important}
+    .nav-dark .text-\[\#E0665B\]{color:#FF8A80!important}
+    .nav-in-dark{animation:navDark .3s cubic-bezier(.22,1,.36,1)}
+    .nav-in-light{animation:navLight .3s cubic-bezier(.22,1,.36,1)}
+    @keyframes navDark{from{background:#fff}to{background:#1E2233}}
+    @keyframes navLight{from{background:#1E2233}to{background:#fff}}
     .note-fly{position:fixed;z-index:60;background:#FFF0EE;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.5;color:#2D3436;pointer-events:none;transform-origin:50% 0;box-shadow:0 6px 16px rgba(255,138,128,.25)}
     .note-up{animation:noteUp .45s cubic-bezier(.34,1.56,.64,1) both}
     @keyframes noteUp{from{transform:translateY(110%)}to{transform:none}}
@@ -270,7 +278,7 @@
     @keyframes zzan{from{opacity:0;transform:scale(.4) translateY(6px)}to{opacity:1;transform:none}}
     .rp-head{position:sticky;top:-20px;z-index:5;background:#fff;height:56px;box-sizing:border-box;border-bottom:1px solid transparent;box-shadow:0 4px 12px rgba(45,52,54,0);transition:border-color .2s,box-shadow .2s}
     .rp-head.is-scrolled{border-bottom-color:#F1E4E2;box-shadow:0 4px 12px rgba(45,52,54,.06)}
-    @media (prefers-reduced-motion: reduce){.secret-dark.sd-enter,.note-up,.zzan,.hdr-in-dark,.hdr-in-light{animation:none!important}}
+    @media (prefers-reduced-motion: reduce){.secret-dark.sd-enter,.note-up,.zzan,.hdr-in-dark,.hdr-in-light,.nav-in-dark,.nav-in-light{animation:none!important}}
   </style>
   <!-- After the page <style> so utilities win over .safe-top/.safe-bottom, matching the old CDN inject order. -->
   <link rel="stylesheet" href="./app.css" />
@@ -288,7 +296,7 @@
     (function () {
       const AVATAR_SRC = "./icon-192.png";
       const STORAGE_PREFIX = "urisai_state_v8_"; // v9도 같은 키 사용 (대화 기록 유지)
-      const APP_VERSION = "v11-12";
+      const APP_VERSION = "v11-12-1";
 
       // v11.6 사이봇 말풍선 문구 — 전부 여기서만 바꾼다 (Product Marketer 최종 문구). 앱 어디에도 쪽수는 넣지 않는다.
       const SAIBOT_LINES = {
@@ -2884,7 +2892,8 @@
         // 처음 온 커플은 온도부터 잰다: 한 번만 우리 온도 탭으로 데려간다
         if (state.temp && !tempLast() && state.temp.status === 'not_started' && state.activeTab !== 'warmth') {
           const k = 'urisai_temp_intro_' + (state.coupleCode || '');
-          try { if (!localStorage.getItem(k)) { localStorage.setItem(k, '1'); state.activeTab = 'warmth'; moved = true; } } catch (_e) {}
+          // v11.12-1: 앱은 이미 홈으로 열린다. 다른 탭(특히 비밀방에서 미션을 보낸 직후)에 있을 때 홈으로 끌고 가지 않는다 — 표시만 남긴다
+          try { if (!localStorage.getItem(k)) localStorage.setItem(k, '1'); } catch (_e) {}
         }
         return moved || before !== JSON.stringify(state.temp);
       }
@@ -3364,7 +3373,7 @@
           </main>
 
           <!-- 하단 모바일 네비게이션 바 -->
-          <nav class="shrink-0 bg-white border-t border-[#FF8A80]/15 px-3 pt-2 safe-bottom grid grid-cols-3 gap-1 z-20">
+          <nav class="shrink-0 bg-white border-t border-[#FF8A80]/15 px-3 pt-2 safe-bottom grid grid-cols-3 gap-1 z-20${state.activeTab === 'saibot' ? ' nav-dark' + (lastRenderedTab !== 'saibot' ? ' nav-in-dark' : '') : (lastRenderedTab === 'saibot' ? ' nav-in-light' : '')}" data-app-nav>
             <button type="button" data-action="switch-tab" data-tab="warmth" class="py-2 rounded-2xl flex flex-col items-center gap-0.5 transition-colors ${state.activeTab === 'warmth' ? 'bg-[#FFF0EE] text-[#E0665B]' : 'text-[#636E72]'}">
               <span class="text-base leading-none">🏠</span>
               <span class="text-[11px] font-bold">홈</span>
@@ -4210,7 +4219,7 @@
       // ---- v11.12 미션 인증: [했어요 💛] → 한 줄 메모(40자) + 사진(기기에서 200KB 이하로 줄여서 비공개 버킷) — 둘 다 선택 ----
       const PROOF_BUCKET = 'mission-proofs';
       // 사진 인증은 잠시 끔 (메모 + 「그냥 완료할게요」만). 켜면 📷 버튼과 연인 카드 사진이 다시 보인다.
-      const PROOF_PHOTO_ENABLED = false;
+      const PROOF_PHOTO_ENABLED = true;
       window.PROOF_PHOTO_ENABLED = PROOF_PHOTO_ENABLED;
       const proofUrls = {}; const proofSeenFx = new Set(); const proofBroken = new Set(); const proofLoaded = new Set();
       // 사진을 못 불러오면 사진 칸을 통째로 없애고 메모만 (빈 칸·깨진 아이콘 없음)
@@ -4287,7 +4296,10 @@
         const j = await r.json().catch(() => null);
         const u = j && (j.signedURL || j.signedUrl);
         if (!u) return '';
-        proofUrls[path] = /^https?:/.test(u) ? u : DEFAULT_SUPABASE_URL + '/storage/v1' + (u.startsWith('/') ? u : '/' + u);
+        // Storage REST (= supabase-js 2.x createSignedUrl underneath) answers { signedURL: '/object/sign/<bucket>/<path>?token=…' }
+        // relative to /storage/v1; some versions/proxies give a full URL (signedUrl) or a path that already starts with /storage/v1.
+        const rel = u.startsWith('/') ? u : '/' + u;
+        proofUrls[path] = /^https?:\/\//i.test(u) ? u : rel.startsWith('/storage/v1/') ? DEFAULT_SUPABASE_URL + rel : DEFAULT_SUPABASE_URL + '/storage/v1' + rel;
         return proofUrls[path];
       }
       async function saveProof(id, proof) {

@@ -31,7 +31,7 @@ async function newCtx(browser, w, env) {
     let body = null; try { body = req.postDataJSON(); } catch (_e) {}
     if (p.startsWith('/auth/v1/')) return json(200, {});
     // real Supabase shape: POST /object/sign/<bucket>/<path> -> { signedURL: '/object/sign/<bucket>/<path>?token=...' }; GET that URL -> the image
-    if (p.startsWith('/storage/v1/object/sign/') && req.method() === 'POST') { env.signed = (env.signed || []).concat(decodeURIComponent(p.replace('/storage/v1/object/sign/', ''))); return json(200, { signedURL: p.replace('/storage/v1', '') + '?token=t' }); }
+    if (p.startsWith('/storage/v1/object/sign/') && req.method() === 'POST') { env.signed = (env.signed || []).concat(decodeURIComponent(p.replace('/storage/v1/object/sign/', ''))); const rel = p.replace('/storage/v1', '') + '?token=t'; return json(200, env.signShape === 'full' ? { signedUrl: SB + '/storage/v1' + rel } : { signedURL: rel }); }
     if (p.startsWith('/storage/v1/object/sign/') && req.method() === 'GET') { env.imgGets = (env.imgGets || 0) + 1; if (env.badPhoto) return route.fulfill({ status: 400, headers: H, contentType: 'application/json', body: '{"error":"InvalidJWT"}' }); return route.fulfill({ status: 200, contentType: 'image/jpeg', headers: H, body: fs.readFileSync(PHOTO) }); }
     if (p.startsWith('/storage/v1/object/mission-proofs/') && req.method() === 'POST') { env.uploads.push({ path: decodeURIComponent(p.replace('/storage/v1/object/mission-proofs/', '')), size: (req.postDataBuffer() || Buffer.alloc(0)).length, type: req.headers()['content-type'] }); return json(200, { Key: 'ok' }); }
     if (p.startsWith('/storage/v1/')) return route.fulfill({ status: 200, contentType: 'image/png', headers: H, body: fs.existsSync('/workspace/v1112-selftest/photo.png') ? fs.readFileSync('/workspace/v1112-selftest/photo.png') : PIXEL });
@@ -60,10 +60,10 @@ async function newCtx(browser, w, env) {
   });
   const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('dialog', (d) => d.dismiss().catch(() => {}));
-  await page.addInitScript((tab) => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
+  await page.addInitScript((o) => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
     localStorage.setItem('sb-iyligsrpaxitlpuwbdjx-auth-token', JSON.stringify({ access_token: 'mock-access', refresh_token: 'mock-refresh', expires_at: Math.floor(Date.now() / 1000) + 86400, expires_in: 86400, token_type: 'bearer', user: { id: 'u-a', aud: 'authenticated', role: 'authenticated', user_metadata: {} } }));
-    localStorage.setItem('urisai_state_v8_u-a', JSON.stringify({ activeTab: tab }));
-    localStorage.setItem('urisai_onboard_v3', '1'); localStorage.setItem('urisai_temp_intro_S2-AB12CD', '1'); }, 'saibot');
+    localStorage.setItem('urisai_state_v8_u-a', JSON.stringify({ activeTab: 'saibot' }));
+    localStorage.setItem('urisai_onboard_v3', '1'); if (!o.noIntro) localStorage.setItem('urisai_temp_intro_S2-AB12CD', '1'); }, { noIntro: !!env.noIntro });
   await page.goto(BR + '/index.html'); await page.waitForSelector('nav'); await page.waitForTimeout(1800);
   return { ctx, page };
 }
@@ -129,8 +129,8 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     await page.reload(); await page.waitForTimeout(2000);
     check(w + ' sheet shown once (not again after reopen)', await page.locator('[data-note-sheet]').count() === 0);
     await ctx.close();
-    // 5) dark 비밀방 + reserve chip + new notice copy
-    ({ ctx, page } = await newCtx(browser, w, {}));
+    // 5) dark 비밀방 + reserve chip + new notice copy. Fresh couple like live (no measurement yet, intro flag not set)
+    ({ ctx, page } = await newCtx(browser, w, { noIntro: true, temp: { status: 'not_started', days_left: 0, next_on: null, last: null } }));
     await tab(page, 'saibot');
     const dk = await page.evaluate(() => { const t = document.querySelector('[data-secret-tab]'); const bub = document.querySelector('[data-saibot-bubble="secret"] .bg-white'); const top = document.querySelector('[data-secret-top]');
       return { bg: getComputedStyle(t).backgroundColor, bub: bub && getComputedStyle(bub).backgroundColor, txt: bub && getComputedStyle(bub.querySelector('p')).color, top: top && top.textContent, topC: top && getComputedStyle(top).color, theme: document.querySelector('meta[name="theme-color"]').content, all: document.querySelector('[data-secret-tab]').innerText }; });
@@ -155,10 +155,19 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     console.log('TOAST ' + JSON.stringify(tp));
     check(w + ' toast 16px above input, not over the mission card / 🌙 chip', tp && tp.gap === 16 && !tp.overChip && !tp.overCard);
     await shot(page, 'secret-reserved');
+    await shot(page, 'secret-after-send');
+    await page.waitForTimeout(6500); // at least one 6s sync tick after sending
+    check(w + ' real [이걸로 보내기]: stays on 비밀방 after send + sync (no jump to 홈), chip still visible', await page.locator('[data-secret-tab]').count() === 1 && await page.locator('[data-warmth-card]').count() === 0 && await page.locator('[data-reserved]').isVisible());
+    const nv = await page.evaluate(() => { const n = document.querySelector('[data-app-nav]'); const btns = [...n.querySelectorAll('button')]; const sel = btns.find((b) => b.dataset.tab === 'saibot'); const un = btns.filter((b) => b.dataset.tab !== 'saibot');
+      return { bg: getComputedStyle(n).backgroundColor, un: un.map((b) => getComputedStyle(b.querySelector('span:nth-child(2)')).color), sel: getComputedStyle(sel.querySelector('span:nth-child(2)')).color }; });
+    console.log('NAV ' + JSON.stringify(nv));
+    check(w + ' 비밀방 tab bar: bg #1E2233, unselected #A9AEC2, selected coral', nv.bg === 'rgb(30, 34, 51)' && nv.un.every((c) => c === 'rgb(169, 174, 194)') && nv.sel === 'rgb(255, 138, 128)');
+    await page.locator('[data-app-nav]').screenshot({ path: `${OUT}/${sfx}secret-tabbar-v1112.png` });
     await page.waitForTimeout(2000);
     check(w + ' toast gone after 2s', await page.locator('[data-reserve-notice]').count() === 0);
     await tab(page, 'warmth');
     await page.waitForTimeout(400);
+    check(w + ' tab bar white again on leave', await page.evaluate(() => getComputedStyle(document.querySelector('[data-app-nav]')).backgroundColor) === 'rgb(255, 255, 255)');
     check(w + ' header light again on leave', await page.evaluate(() => getComputedStyle(document.querySelector('[data-app-header]')).backgroundColor) === 'rgb(255, 249, 245)');
     check(w + ' theme-color restored on leave', await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#FFF9F5');
     await tab(page, 'missions');
@@ -194,18 +203,23 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     await tab(page, 'missions');
     await page.waitForTimeout(800);
     const pc = await page.evaluate(() => { const c = document.querySelector('[data-proof-card]'); if (!c) return null; const img = c.querySelector('[data-proof-photo]'); const m = c.querySelector('[data-proof-memo]');
-      return { txt: c.innerText, img: img && { r: getComputedStyle(img).borderRadius, ar: Math.round(img.getBoundingClientRect().width) === Math.round(img.getBoundingClientRect().height) }, memoFs: m && getComputedStyle(m).fontSize, zzan: !!c.querySelector('[data-zzan]') }; });
+      const wr = c.querySelector('[data-proof-photo-wrap]');
+      return { txt: c.innerText, img: img && wr && { r: getComputedStyle(wr).borderRadius, ar: Math.round(wr.getBoundingClientRect().width) === Math.round(wr.getBoundingClientRect().height) }, memoFs: m && getComputedStyle(m).fontSize, zzan: !!c.querySelector('[data-zzan]') }; });
     const PH2 = await page.evaluate(() => window.PROOF_PHOTO_ENABLED === true);
     check(w + ' partner proof card: 짠!, 민준님이 미션을 했어요, memo 15px, photo only if enabled', pc && pc.zzan && /짠!/.test(pc.txt) && /민준님이 미션을 했어요/.test(pc.txt) && pc.memoFs === '15px' && (PH2 ? pc.img && pc.img.r === '16px' && pc.img.ar : !pc.img && !(await page.locator('[data-proof-photo-wrap]').count())));
     if (!PH2) { await page.locator('[data-proof-card]').scrollIntoViewIfNeeded(); await shot(page, 'proof-partner-card'); await ctx.close(); }
     if (PH2) {
-    check(w + ' photo via signed URL for bucket/path', (ctx.env.signed || []).includes('mission-proofs/' + PR.photo) && ctx.env.imgGets >= 1);
+    check(w + ' photo via signed URL for bucket/path (relative signedURL shape)', (ctx.env.signed || []).includes('mission-proofs/' + PR.photo) && ctx.env.imgGets >= 1 && await page.evaluate(() => (document.querySelector('[data-proof-photo]') || {}).src || '').then((u) => u.startsWith('https://iyligsrpaxitlpuwbdjx.supabase.co/storage/v1/object/sign/mission-proofs/S2-AB12CD/u-b/m-1.jpg?token=')));
     const ld = await page.evaluate(() => { const i = document.querySelector('[data-proof-photo]'); const wr = document.querySelector('[data-proof-photo-wrap]'); if (!i || !wr) return null; const r = wr.getBoundingClientRect(); const cs = getComputedStyle(wr);
       return { nat: i.naturalWidth, op: getComputedStyle(i).opacity, fit: getComputedStyle(i).objectFit, sq: Math.abs(r.width - r.height) < 1, rad: cs.borderRadius, alt: i.alt, gap: Math.round(document.querySelector('[data-proof-memo]').getBoundingClientRect().top - r.bottom) }; });
     console.log('PHOTO ' + JSON.stringify(ld));
     check(w + ' real photo rendered (loaded, 1:1, r16, cover, no alt text, memo right below)', ld && ld.nat > 1 && ld.op === '1' && ld.fit === 'cover' && ld.sq && ld.rad === '16px' && ld.alt === '' && ld.gap >= 8 && ld.gap <= 12);
     await page.locator('[data-proof-card]').scrollIntoViewIfNeeded();
     await shot(page, 'proof-partner-card');
+    await ctx.close();
+    ({ ctx, page } = await newCtx(browser, w, { proofs: [PR], signShape: 'full' }));
+    await tab(page, 'missions'); await page.waitForTimeout(1200);
+    check(w + ' signed URL: full-URL shape (signedUrl) also renders', await page.evaluate(() => { const i = document.querySelector('[data-proof-photo]'); return !!i && i.naturalWidth > 1 && i.src.startsWith('https://iyligsrpaxitlpuwbdjx.supabase.co/storage/v1/object/sign/mission-proofs/'); }));
     await ctx.close();
     ({ ctx, page } = await newCtx(browser, w, { proofs: [PR], badPhoto: true }));
     await tab(page, 'missions'); await page.waitForTimeout(1200);
