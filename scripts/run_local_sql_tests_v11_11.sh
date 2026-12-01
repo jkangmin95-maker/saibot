@@ -95,11 +95,27 @@ q "$(as $Y) select public.submit_temp(array[1,1,1,1,1,1,1,1,1,1]::smallint[]);" 
 c "next measurement (same answers) = home live before it (37.3); live resets" "$(q "$(as $X) select (public.my_temp()->'last'->>'total')||'/'||(public.my_temp()->'last'->>'live');")" "37.3/37.3"
 c "mission cap: live bonus never above +1.5 missions" "$(q "select (private.temp_bonus('S2-XXXXXX', '$X', '$Y', now() - interval '400 days', now() - interval '400 days'))[2] <= 1.5")" "t"
 
+# 4b) security: A alone cannot raise the temperature through missions
+LIVE0=$(q "$(as $X) select public.my_temp()->'last'->>'live';")
+x "$(as $X) insert into public.daily_missions(id, couple_code, target_role, title, message, accepted, accepted_at) values ('m-99999999999', 'S2-XXXXXX', 'B', 't', 'm', true, now())" "A cannot INSERT a done mission for partner" "permission denied"
+x "$(as $X) update public.daily_missions set created_at = now() where couple_code = 'S2-XXXXXX'" "A cannot UPDATE created_at/accepted" "permission denied"
+x "$(as $X) delete from public.daily_missions where couple_code = 'S2-XXXXXX'" "A cannot DELETE missions" "permission denied"
+YM=$(q "select private.deliver_slot('$Y', '$TODAY'::date)")
+x "$(as $X) select public.accept_mission('$YM')" "A cannot accept the partner's mission" "not_your_mission"
+c "A alone: live temp unchanged" "$(q "$(as $X) select public.my_temp()->'last'->>'live';")" "$LIVE0"
+c "A still reads couple missions (SELECT kept)" "$(q "$(as $X) select (count(*) > 0)::text from public.daily_missions;")" "true"
+c "target accepts own mission via RPC" "$(q "$(as $Y) select (public.accept_mission('$YM')->>'code') is not null;")" "t"
+c "reserved message clamped to 300" "$(q "$(as $A) select public.send_secret_mission('m-1764000000009', '긴 본문', '', repeat('가', 550))->>'reserved';")|$(q "select char_length(message) from private.mission_reservations where client_id = 'm-1764000000009'")" "true|300"
+c "sai_chat no longer records 비밀방 topics" "$(q "select (pg_get_functiondef('public.sai_chat'::regproc) like '%perform private.record_secret_topic%')::text||'/'||(pg_get_functiondef('public.sai_chat'::regproc) like '%주제로 정리%')::text")" "false/false"
+c "sai_chat search_path ends with pg_temp" "$(q "select array_to_string(proconfig, ',') like '%extensions, pg_temp%' from pg_proc where proname='sai_chat'")" "t"
+
 # 5) my_insight entitlement
 $P -d $DB -c "insert into private.paywall_config(id, enabled, price_krw, checkout_url, unlock_eta) values (true, true, 4900, 'https://example.com', 'x') on conflict (id) do update set enabled = true, price_krw = 4900, checkout_url = 'https://example.com', unlock_eta = 'x'" >/dev/null 2>$TMP/pw || cat $TMP/pw
 c "free: my_insight has top but no caution/keywords" "$(q "$(as $X) select (public.my_insight() ? 'top')::text||(public.my_insight() ? 'caution')::text||(public.my_insight() ? 'keywords')::text||(public.my_insight()->>'paid');")" "truefalsefalsefalse"
 $P -d $DB -c "insert into private.couple_entitlements(couple_code, pay_code, paid_until) values ('S2-XXXXXX', 'UR-ABCDEF', now() + interval '30 days')" >/dev/null
 c "Plus: caution + mission + keywords" "$(q "$(as $X) select (public.my_insight()->>'paid')||'/'||(public.my_insight()->'caution' ? 'key')::text||'/'||(public.my_insight()->'mission' ? 'title')::text||'/'||(jsonb_typeof(public.my_insight()->'keywords'));")" "true/true/true/array"
+c "my_report (Plus) has no 비밀방 topics" "$(q "$(as $X) select coalesce((public.my_report()->'report') ? 'topics', false)::text||'/'||(public.my_report()->>'posts_ready');")" "false/true"
+c "my_report source does not read secret_topic_tags" "$(q "select (pg_get_functiondef('public.my_report'::regproc) like '%secret_topic_tags%')::text")" "false"
 $P -d $DB -c "update private.couple_entitlements set paid_until = now() - interval '1 day'" >/dev/null
 c "expired Plus: locked again" "$(q "$(as $X) select (public.my_insight() ? 'caution')::text;")" "false"
 c "other couple can't read X's insight (own couple only)" "$(q "$(as $A) select coalesce(public.my_insight()->>'measured','null');")" "false"
@@ -109,6 +125,7 @@ a supabase_migration_v11_11_prompt_down.sql "prompt down"; a supabase_migration_
 c "prompt down: old prompt back" "$(q "select (pg_get_functiondef('public.sai_chat'::regproc) like '%코칭 앱%')::text")" "true"
 a supabase_migration_v11_11_core_down.sql "core down"; a supabase_migration_v11_11_core_down.sql "core down again"
 c "core down: tables/functions gone, my_temp has no live" "$(q "select (select count(*) from pg_tables where schemaname='private' and tablename in ('daily_slots','mission_reservations','basic_missions'))||'/'||(select count(*) from pg_proc where proname in ('deliver_today','my_insight','temp_bonus','my_reservations'))||'/'||(pg_get_functiondef('public.my_temp'::regproc) like '%temp_bonus%')::text")" "0/0/false"
+c "core down: v8 missions policy + grants back" "$(q "select (select count(*) from pg_policies where tablename='daily_missions' and policyname='missions_member_all')||'/'||has_table_privilege('authenticated','public.daily_missions','INSERT')::text")" "1/true"
 x "select set_config('request.jwt.claims', json_build_object('sub', '$A', 'role', 'authenticated')::text, false); select public.deliver_today()" "core down: deliver_today gone" "does not exist"
 a supabase_migration_v11_11_core.sql "core up after down"; a supabase_migration_v11_11_prompt.sql "prompt up after down"
 [ -n "${KEEP:-}" ] || { $P -d postgres -c "drop database if exists $DB" >/dev/null && echo "dropped $DB"; }

@@ -222,7 +222,7 @@
     @media (prefers-reduced-motion:reduce){.sbx,.sbx *{animation:none!important}.tq-fill,.tq-rider{transition:none}}
 
     /* v11.11 live temp + report */
-    .rise-chip{position:absolute;top:-6px;right:-4px;font-size:13px;font-weight:700;color:#FF8A80;background:#FFF0EE;border-radius:999px;padding:2px 8px;pointer-events:none;animation:riseChip 900ms cubic-bezier(.22,1,.36,1) forwards}
+    .rise-chip{position:absolute;white-space:nowrap;z-index:2;font-size:13px;font-weight:700;color:#FF8A80;background:#FFF0EE;border-radius:999px;padding:2px 8px;pointer-events:none;animation:riseChip 900ms cubic-bezier(.22,1,.36,1) forwards}
     @keyframes riseChip{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
     .rise-cap{position:absolute;top:-30px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:700;color:#2D3436;background:#fff;border:1px solid rgba(255,138,128,.3);border-radius:999px;padding:4px 10px;box-shadow:0 4px 12px rgba(45,52,54,.08)}
     .rp-in{animation:rpIn 400ms cubic-bezier(.22,1,.36,1) both}
@@ -796,6 +796,21 @@
       }
 
       let deliverDay = '';
+      // 비밀방 예약 안내: 입력창 12px 위, 2초 뒤 사라짐 (안내 줄을 가리지 않게)
+      function showReserveNotice() {
+        const bar = document.querySelector('[data-input-bar]');
+        if (!bar) return;
+        const old = bar.querySelector('[data-reserve-notice]'); if (old) old.remove();
+        const n = document.createElement('div');
+        n.setAttribute('data-reserve-notice', '');
+        // 가운데 정렬은 transform 없이 (animate-pop의 transform과 겹치지 않게)
+        n.className = 'absolute mx-auto text-center px-3.5 py-2 rounded-full bg-[#2D3436] text-white text-xs font-bold shadow-sm animate-pop z-20';
+        n.style.cssText = 'left:0;right:0;width:max-content;max-width:calc(100% - 24px)';
+        n.style.bottom = 'calc(100% + 13px)'; // 12px above the bar's 1px top border
+        n.textContent = '예약됐어요. 아침 9시 오늘의 미션으로 가요';
+        bar.appendChild(n);
+        setTimeout(() => n.remove(), 2000);
+      }
       function kstToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
       // v10: 공유 동의 상태 반영. 바뀌었으면 true
       function applyShareConsent(next) {
@@ -818,8 +833,10 @@
       // ---- v11: 심층 리포트(마음 날씨) + 결제 화면 ----
       // 서버 플래그(get_paywall_config)가 켜지고 가격·아임웹 링크·열리는 시간이 모두 채워졌을 때만 보인다.
       // 꺼져 있으면 아래 함수는 모두 빈 문자열/원래 문구를 돌려줘서 기존 화면이 그대로다.
-      // 리포트 내용은 서버(my_report)가 만든 키(다정함 방식, 서운함 주제)뿐이다. 서운함 주제에는 미션 기록과 함께,
-      // 연인이 비밀방 안내에서 [확인했어요](consent_secret_report)를 누른 뒤에 쓴 글의 '주제 키'만 쓰인다. 비밀방 원문은 어디에도 없다.
+      // v11.11: my_report는 결제 상태(pay_code·paid)만 쓴다. 리포트 내용은 my_insight(미션·고마움 기록만)에서 오고,
+      // 비밀방 글·주제는 리포트 어디에도 쓰이지 않는다 (서버도 돌려주지 않음).
+      // v11.11 보안: 리포트는 비밀방을 쓰지 않으므로 설정의 「리포트에 비밀방 주제 쓰기」를 숨긴다 (서버 데이터는 그대로)
+      const SHOW_SECRET_REPORT_TOGGLE = false;
       const SECRET_COPY = [
         ['여기 대화는 연인에게 절대 보이지 않아요', '쓴 문장은 연인에게 절대 보이지 않아요'],
         ['여기 얘기는 연인에게 보이지 않으니까 마음 편히 말해 주세요.', '쓴 문장은 연인에게 절대 보이지 않아요. 마음 편히 말해 주세요.']
@@ -862,7 +879,8 @@
         state.paywall = cfg && cfg.enabled === true ? cfg : null;
         if (paywallOn() && state.partnerJoined) {
           const r = await sbFetchQuiet('rpc/my_report', { method: 'POST', body: '{}' });
-          state.report = r && r.enabled === true ? r : null;
+          // 결제/표시에 필요한 필드만 보관 (내용 필드는 받지도 쓰지도 않는다)
+          state.report = r && r.enabled === true ? { enabled: true, partner_joined: r.partner_joined, partner_name: r.partner_name, ready: r.ready, posts_ready: r.posts_ready, pay_code: r.pay_code, paid: r.paid, way_key: r.way_key } : null;
           const ins = await sbFetchQuiet('rpc/my_insight', { method: 'POST', body: '{}' });
           state.insight = ins && ins.enabled === true && ins.measured === true ? ins : null;
         } else {
@@ -930,7 +948,7 @@
                 <div class="text-left" style="background:#FFF7F5;border-radius:20px;padding:20px" data-type-card="${esc(t.key)}">
                   <div class="flex items-center gap-2.5"><span style="font-size:40px;line-height:1">${t.emoji || ''}</span><span style="font-size:17px" class="font-extrabold text-[#2D3436]">${esc(t.name)}</span></div>
                   <p class="font-bold mt-2.5" style="font-size:14px;color:#FF8A80;word-break:keep-all">${esc(t.desc)}</p>
-                  <p class="mt-1" style="font-size:14px;color:#636E72;line-height:1.6;word-break:keep-all">${esc(t.feat || '')}</p>
+                  <p class="mt-1" style="font-size:14px;color:#636E72;line-height:1.6;word-break:normal" data-type-feat>${esc(t.feat || '')}</p>
                 </div>`;
       }
       let compatShown = false;
@@ -1004,12 +1022,11 @@
             const top = KW[kws[0].key];
             body += rise(`
                 <div class="text-left" ${LOCKED} data-report-keywords>
-                  <p style="font-size:13px" class="text-[#636E72]">요즘 우리를 데우는 키워드</p>
+                  <p style="font-size:13px" class="text-[#636E72]">요즘 우리를 데우는 키워드 <span class="text-[11px]">(최근 14일 기준)</span></p>
                   <div class="mt-2.5 space-y-2">${kws.map((x, i) => { const dd = Math.floor(Number(x.delta) || 0); return `
-                    <div class="flex items-center gap-2 flex-wrap"><span class="text-[12px] font-bold text-[#FF8A80] w-4">${i + 1}</span>
+                    <div class="flex items-center gap-2 whitespace-nowrap" data-kw-row><span class="text-[12px] font-bold text-[#FF8A80] w-4">${i + 1}</span>
                       <span class="px-3 py-1 text-[13px] font-bold text-[#2D3436]" style="background:#FFE3DF;border-radius:999px">${esc(KW[x.key].name)}</span>
-                      <span class="text-[11px] text-[#636E72]">(최근 14일 기준) ${Math.floor(Number(x.n) || 0)}회</span>
-                      ${dd > 0 ? `<span class="text-[11px] text-[#636E72]">(지난주 대비 ▲${dd}회)</span>` : ''}</div>`; }).join('')}
+                      <span class="text-[12px] font-bold text-[#636E72]">${dd > 0 ? '▲' + dd + '회' : Math.floor(Number(x.n) || 0) + '회'}</span></div>`; }).join('')}
                   </div>
                   <div class="mt-3 px-3.5 py-3 text-[14px] text-[#2D3436]" style="background:#FFF0EE;border-radius:14px;line-height:1.55;word-break:keep-all">요즘 ${esc(top.name)}이 우리 사이를 데워요. 오늘 ${esc(top.act)} 보세요.</div>
                 </div>`);
@@ -1037,12 +1054,11 @@
                     ${firstView ? '<span class="rp-bub mt-1 px-2.5 py-1 rounded-full bg-white border border-[#FF8A80]/30 text-[12px] font-bold text-[#2D3436]" style="animation-delay:500ms">궁금하죠?</span>' : ''}
                     <img src="${AVATAR_SRC}" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm" />
                   </div>
-                  <p style="font-size:13px" class="text-[#636E72]">요즘 우리를 데우는 키워드</p>
+                  <p style="font-size:13px" class="text-[#636E72]">요즘 우리를 데우는 키워드 <span class="text-[11px]">(최근 14일 기준)</span></p>
                   <div class="mt-2.5 space-y-2">${FAKE.map((f, i) => `
-                    <div class="flex items-center gap-2 flex-wrap"><span class="text-[12px] font-bold text-[#FF8A80] w-4">${i + 1}</span>
+                    <div class="flex items-center gap-2 whitespace-nowrap" data-kw-row><span class="text-[12px] font-bold text-[#FF8A80] w-4">${i + 1}</span>
                       <span class="rp-blur px-3 py-1 text-[13px] font-bold text-[#2D3436]" style="background:#FFE3DF;border-radius:999px">${f}</span>
-                      <span class="text-[11px] text-[#636E72]">(최근 14일 기준)</span>
-                      <span class="text-[11px] text-[#636E72]">(지난주 대비 ▲${3 - i}회)</span></div>`).join('')}
+                      <span class="text-[12px] font-bold text-[#636E72]">▲${3 - i}회</span></div>`).join('')}
                   </div>
                   <div class="mt-3 px-3.5 py-3 text-[14px] text-[#2D3436]" style="background:#FFF0EE;border-radius:14px;line-height:1.55">요즘 <span class="rp-blur">다정한 말</span>이 우리 사이를 데워요. 오늘 <span class="rp-blur">짧은 톡 하나</span> 해 보세요.</div>
                 </div>`);
@@ -1798,7 +1814,8 @@
         document.querySelector('[data-gratitude-peek]') && document.querySelector('[data-gratitude-peek]').setAttribute('data-pos', to);
         return sbA(x.el, [{ transform: from }, { transform: TG_Y[to] }], { duration: ms, easing: ease || SBE.out });
       }
-      function tgShow() { return state.activeTab === 'missions' && state.partnerJoined && (tgHold || !gratitudeSentToday()); }
+      // v11.11: 한 화면에 사이봇 하나 — 오늘의 미션 아래쪽 사이봇·말풍선은 쓰지 않는다 (미션 카드 위 사이봇만)
+      function tgShow() { return false; }
       function tgAfter() {
         const pk = document.querySelector('[data-gratitude-peek]');
         if (!pk) return;
@@ -2402,7 +2419,7 @@
                 <div data-tm-body>
                 <div class="flex items-center justify-between mb-2">
                   <span class="text-[11px] font-bold text-[#FF8A80] bg-[#FFF0EE] px-2.5 py-0.5 rounded-full">온도 미션</span>
-                  <span class="text-[10px] text-[#9AA5A9]"${m.id === perchId ? ' style="margin-right:76px"' : ''}>${esc(m.time)}</span>
+                  <span class="text-[10px] text-[#9AA5A9]"${m.id === perchId ? ' style="margin-right:76px"' : ''}></span>
                 </div>
                 <h3 class="text-[15px] font-extrabold text-[#2D3436] mb-1.5">${esc(m.title)}</h3>
                 <p class="text-[13px] text-[#4A5568] leading-relaxed">${esc(m.message)}</p>
@@ -2526,7 +2543,7 @@
             </div>
 
             <!-- 빠른 태그 + 입력창 -->
-            <div class="bg-white border-t border-[#FF8A80]/15 px-3.5 pt-2.5 pb-3">
+            <div class="relative bg-white border-t border-[#FF8A80]/15 px-3.5 pt-2.5 pb-3" data-input-bar>
               ${renderSecretInfoLine()}
               <div class="flex gap-1.5 overflow-x-auto pb-2 no-scrollbar">
                 ${QUICK_TAGS.map((t) => `
@@ -2590,11 +2607,13 @@
         if (!num || !bar) return false;
         if (elapsed >= 1200) {
           num.textContent = dispTemp(shownTemp()) + '°C';
+          if (!sel) { const h = document.querySelector('[data-header-temp]'); if (h) h.textContent = dispTemp(shownTemp()); }
           bar.style[bar.dataset.warmthAxis === 'y' ? 'height' : 'width'] = warmthPct(shownTemp()) + '%';
           return false;
         }
         const f = warmthFrame(elapsed, from);
         num.textContent = dispTemp(f.value) + '°C';
+        if (!sel) { const h = document.querySelector('[data-header-temp]'); if (h) h.textContent = dispTemp(f.value); }
         bar.style[bar.dataset.warmthAxis === 'y' ? 'height' : 'width'] = f.width + '%';
         return true;
       }
@@ -2647,7 +2666,7 @@
                   <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-[#FF8A80] from-[8px] to-[#FFAB91] rounded-t-full" data-warmth-bar data-warmth-axis="y" style="height:${warmthPct(shownTemp())}%"></div>
                 </div>
                 <div class="absolute bottom-0 left-0 w-[36px] h-[36px] rounded-full bg-[#FF8A80]"></div>
-                ${[30, 35, 38, 41, 44, 45].map((v) => `<span class="absolute left-[34px] translate-y-1/2 text-[10px] leading-none text-[#B2BEC3]" style="bottom:${30 + 2 * tempPct(v)}px" data-warmth-tick>${v}</span>`).join('')}
+                ${[30, 35, 38, 41, 45].map((v) => `<span class="absolute left-[34px] translate-y-1/2 text-[10px] leading-none text-[#B2BEC3]" style="bottom:${30 + 2 * tempPct(v)}px" data-warmth-tick>${v}</span>`).join('')}
               </div>
               <div class="flex-1 min-w-0 text-center">
                 <p class="text-xs font-bold text-[#FF8A80]">우리사이 온도</p>
@@ -2743,8 +2762,10 @@
       function playRise() {
         const r = tempRise;
         if (!r) return;
-        const num = document.querySelector('[data-warmth-num]') || document.querySelector('[data-mission-warmth-num]');
+        // 홈(사랑의 온도계) 큰 숫자에서만 재생. 다른 탭이면 홈에 갈 때까지 기다린다
+        const num = document.querySelector('[data-warmth-num]');
         if (!num) return;
+        const head = document.querySelector('[data-header-temp]');
         tempRise = null;
         if (warmthMotion) { cancelAnimationFrame(warmthMotion); warmthMotion = null; }
         const host = num.parentElement; host.style.position = 'relative';
@@ -2754,16 +2775,21 @@
           return;
         }
         const bar = document.querySelector('[data-warmth-bar]');
-        if (SB_RM) { num.textContent = dispTemp(r.to) + '°C'; return; }
+        if (SB_RM) { num.textContent = dispTemp(r.to) + '°C'; if (head) head.textContent = dispTemp(r.to); return; }
+        if (head) head.textContent = dispTemp(r.from);
+        num.textContent = dispTemp(r.from) + '°C';
         const chip = document.createElement('span'); chip.className = 'rise-chip'; chip.setAttribute('data-rise-chip', '');
-        chip.textContent = '+' + (r.to - r.from).toFixed(1) + '°C'; host.appendChild(chip);
+        chip.textContent = '+' + (r.to - r.from).toFixed(1) + '°C';
+        chip.style.left = (num.offsetLeft + num.offsetWidth - 14) + 'px'; chip.style.top = (num.offsetTop - 16) + 'px';
+        host.appendChild(chip);
         setTimeout(() => chip.remove(), 950);
         const ease = (t) => 1 - Math.pow(1 - t, 4); // ≈ cubic-bezier(.22,1,.36,1)
         const t0 = performance.now();
         if (bar) { bar.style.transition = 'height 600ms cubic-bezier(.22,1,.36,1)'; bar.style.height = warmthPct(r.to) + '%'; }
         const step = (now) => {
           const k = Math.min(1, (now - t0) / 600);
-          num.textContent = dispTemp(r.from + (r.to - r.from) * ease(k)) + '°C';
+          const v = dispTemp(r.from + (r.to - r.from) * ease(k));
+          num.textContent = v + '°C'; if (head) head.textContent = v;
           if (k < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
@@ -2998,7 +3024,7 @@
                       <div class="mt-1.5 w-full h-1.5 bg-[#FFF0EE] rounded-full overflow-hidden">
                         <div class="h-full bg-gradient-to-r from-[#FFAB91] to-[#FF8A80] rounded-full" style="width:${warmthPct(Number.isFinite(t) ? t : 35)}%"></div>
                       </div>
-                      <p class="text-[13px] text-[#4A5568] leading-relaxed mt-2">${esc(a.why)}</p>
+                      ${a.why ? `<p class="text-[13px] text-[#4A5568] leading-relaxed mt-2" data-area-why>${esc(a.why)}</p>` : ''}
                       ${a.cite ? `<p class="text-[12px] text-[#9AA5A9] mt-0.5" data-temp-cite>${esc(a.cite)}</p>` : ''}
                       <p class="text-[11px] font-bold text-[#FF8A80] mt-2.5">이번에 해 볼 일</p>
                       <p class="text-[14px] font-extrabold text-[#2D3436] mt-0.5" style="line-height:1.55;word-break:keep-all" data-area-todo data-tier="${areaTier(a)}">${esc(areaTodo(a))}</p>
@@ -3141,7 +3167,7 @@
                     </div>
                   </div>
 
-                  ${paywallOn() && state.partnerJoined ? `
+                  ${SHOW_SECRET_REPORT_TOGGLE && paywallOn() && state.partnerJoined ? `
                   <div class="flex items-center justify-between rounded-xl bg-[#FFF9F5] border border-[#FF8A80]/15 px-3 py-2.5">
                     <span class="font-bold text-[#636E72]">리포트에 비밀방 주제 쓰기 <span class="font-normal text-[#9AA5A9]">· ${state.paywall.report_consent === true ? '켜짐' : '꺼짐'}</span></span>
                     <button type="button" data-action="${state.paywall.report_consent === true ? 'withdraw-secret-report' : 'grant-secret-report'}" class="px-3 py-1.5 rounded-lg bg-white border border-[#FF8A80]/30 text-[11px] font-bold text-[#E0665B]">${state.paywall.report_consent === true ? '끄기' : '켜기'}</button>
@@ -3256,7 +3282,7 @@
               <img src="${AVATAR_SRC}" alt="우리사이" class="w-9 h-9 rounded-2xl object-cover border border-[#FF8A80]/30 shrink-0" />
               <div class="min-w-0">
                 <span class="text-base font-extrabold text-[#2D3436]">우리사이</span>
-                <p class="text-[11px] text-[#636E72] truncate">${esc(state.myName)} ♥ ${esc(state.partnerName)} · ${dispTemp(shownTemp())}°C</p>
+                <p class="text-[11px] text-[#636E72] truncate">${esc(state.myName)} ♥ ${esc(state.partnerName)} · <span data-header-temp>${dispTemp(shownTemp())}</span>°C</p>
               </div>
             </div>
             <button type="button" data-action="open-settings" class="w-8 h-8 rounded-xl bg-white border border-[#2D3436]/10 flex items-center justify-center text-sm shrink-0" aria-label="설정">
@@ -3486,7 +3512,7 @@
           msg.reserved = true;
           saveState();
           render();
-          showToast('예약됐어요. 아침 9시 오늘의 미션으로 가요');
+          showReserveNotice();
           addSelfMission();
         } else if (action === 'accept-mission') {
           const id = btn.getAttribute('data-id');

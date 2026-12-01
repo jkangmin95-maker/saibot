@@ -1,5 +1,6 @@
 -- 우리사이 v11.11: 사이봇 system prompt = owner's prompt (verbatim, /urisai-growth/v1111/owner-prompt.md) + minimal app lines
 -- (strict JSON, mission 1 말/메시지, mission 2 스킨십/행동, empty missions when asking, context line, Plus consent line).
+-- No 비밀방 topic recording and no report/topic sentence (security review). search_path ends with pg_temp.
 -- Missions whose title is not 1..15 chars are replaced by a random owner basic mission (private.basic_missions).
 -- Run AFTER supabase_migration_v11_11_core.sql. Down: supabase_migration_v11_11_prompt_down.sql (restores the v11.9 prompt).
 -- NOT applied to prod. Safe to run more than once.
@@ -9,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.sai_chat(couple_code text, messages jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'vault', 'extensions'
+ SET search_path TO 'public', 'vault', 'extensions', 'pg_temp'
  SET statement_timeout TO '24s'
 AS $function$
 #variable_conflict use_column
@@ -70,10 +71,7 @@ begin
     return null;
   end if;
 
-  -- v11: 속마음 리포트. 기능이 켜져 있고 이 사람이 [확인했어요]를 누른 뒤일 때만, 방금 쓴 문장을
-  -- 고정 주제 키 하나로 바꿔 저장한다(문장은 저장하지 않음). 꺼져 있으면 아무것도 하지 않고, 실패해도 대화에 영향 없음.
-  perform private.record_secret_topic(v_code, v_last);
-  v_report_on := (private.paywall_on()).id is not null;
+  -- v11.11: 비밀방 글은 리포트에 쓰지 않는다 (주제 기록 없음)
 
   -- build Gemini contents: must start with a user turn, roles must alternate
   for v_item in select e from jsonb_array_elements(v_msgs) as t(e) loop
@@ -127,11 +125,10 @@ begin
 - 미션 2 (작은 스킨십/행동 중심): [제목] / [내용]
 
 # App (technical)
-- 이 비밀방 대화는 연인에게 절대 보이지 않아요. 지금 대화하는 사람은 ''''나''''예요. 메시지 앞의 [우리 정보]에는 두 사람 이름과 최근 보낸 미션 제목이 있어요. 최근 미션과 겹치지 마세요.
+- 이 비밀방 대화는 연인에게 절대 보이지 않아요. 지금 대화하는 사람은 ''나''예요. 메시지 앞의 [우리 정보]에는 두 사람 이름과 최근 보낸 미션 제목이 있어요. 최근 미션과 겹치지 마세요.
 - 반드시 JSON 하나만 출력하세요: {"reply":"나에게 하는 답","missions":[{"title":"미션 제목","message":"미션 본문"},{"title":"...","message":"..."}]}
 - missions[0]은 가벼운 말/메시지 중심, missions[1]은 작은 스킨십/행동 중심이에요. title은 공백 포함 15자 이내, message는 1~2문장 해요체.
-- 되묻는 질문 1가지를 할 때나 미션이 필요 없을 때는 "missions":[] 로 두세요.' ||
-    case when v_report_on then E'\n- ' || '속마음 리포트가 켜져 있어요. 비밀방 안내에서 [확인했어요]를 누른 뒤에 쓴 글은 주제(예: 연락 빈도)로만 정리될 수 있고, 쓴 문장 그대로나 인용은 절대 들어가지 않아요. 물어보면 이대로만 설명하세요.' else '' end;
+- 되묻는 질문 1가지를 할 때나 미션이 필요 없을 때는 "missions":[] 로 두세요.';
 
   v_out := private.gemini_json(jsonb_build_object(
     'systemInstruction', jsonb_build_object('parts', jsonb_build_array(jsonb_build_object('text', v_sys))),

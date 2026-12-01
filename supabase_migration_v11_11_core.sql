@@ -10,6 +10,8 @@
 --   ready for a scheduler but NOT scheduled here (no pg_cron in this release).
 -- * my_temp(): last.live = last measured total + bonus since that measurement (private.temp_bonus, the SAME helper
 --   submit_temp now uses: no double counting), areas[].live, areas[].ratio (answer score / max, no bonus).
+-- * Security: daily_missions is SELECT-only for clients (no INSERT/UPDATE/DELETE); accept_mission checks auth.uid() = target.
+--   my_report no longer reads 비밀방 topics or post counts. Reserved message clamped to 300 chars (= basic missions).
 -- * my_insight(): Plus-only analysis, entitlement checked on the server; free callers get only the openly shown 'top'.
 set client_encoding = 'UTF8';
 begin;
@@ -448,7 +450,7 @@ begin
   v_title := btrim(p_title);
   if char_length(v_title) > 15 then v_title := btrim(left(v_title, 15)); end if;
   insert into private.mission_reservations(couple_code, sender_id, target_id, client_id, title, message)
-  values (c.code, v_uid, v_target, p_id, v_title, btrim(p_message))
+  values (c.code, v_uid, v_target, p_id, v_title, left(btrim(p_message), 300))
   on conflict (sender_id, client_id) do nothing
   returning * into r;
   if r.id is null then select * into r from private.mission_reservations where sender_id = v_uid and client_id = p_id; end if;
@@ -654,6 +656,101 @@ revoke all on function public.create_self_mission() from public, anon, authentic
 grant execute on function public.create_self_mission() to authenticated;
 revoke all on function public.my_insight() from public, anon, authenticated;
 grant execute on function public.my_insight() to authenticated;
+
+-- ---------- security (v11.11 review): missions are written by the server only ----------
+-- Clients keep SELECT on their couple's missions. INSERT / UPDATE / DELETE are gone: missions come from deliver_slot,
+-- acceptance goes through accept_mission (auth.uid() must be the mission's target). Nobody can mint a done mission,
+-- delete a missed one or move created_at to dodge the miss rule.
+drop policy if exists "missions_member_all" on public.daily_missions;
+drop policy if exists "missions_member_select" on public.daily_missions;
+create policy "missions_member_select" on public.daily_missions for select to authenticated
+  using (public.is_couple_member(couple_code));
+revoke insert, update, delete on public.daily_missions from anon, authenticated;
+
+create or replace function public.accept_mission(p_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_uid uuid := auth.uid();
+  m public.daily_missions;
+  c public.couples;
+  v_role text;
+begin
+  if v_uid is null then raise exception 'not_authenticated' using errcode = '28000'; end if;
+  if p_id is null or length(p_id) > 64 then raise exception 'mission_not_found' using errcode = 'P0002'; end if;
+  select * into m from public.daily_missions where id = p_id for update;
+  if not found then raise exception 'mission_not_found' using errcode = 'P0002'; end if;
+  select * into c from public.couples where code = m.couple_code for update;
+  if c.user_a = v_uid then v_role := 'A';
+  elsif c.user_b = v_uid then v_role := 'B';
+  else raise exception 'mission_not_found' using errcode = 'P0002';
+  end if;
+  -- only the target: stamped target_id (rows older than v11.3 have none: fall back to the seat)
+  if m.target_id is distinct from v_uid and not (m.target_id is null and m.target_role = v_role) then
+    raise exception 'not_your_mission' using errcode = 'P0001';
+  end if;
+  if not m.accepted then
+    update public.daily_missions set accepted = true, accepted_at = now() where id = p_id;
+    update public.couples
+      set warmth_temp = least(45.0, warmth_temp + 1.2), completed_count = completed_count + 1
+      where code = c.code;
+  end if;
+  return public.my_couple();
+end
+$fn$;
+revoke all on function public.accept_mission(text) from public, anon, authenticated;
+grant execute on function public.accept_mission(text) to authenticated;
+
+-- ---------- security: 속마음 리포트 never uses 비밀방 (no topics, no partner post counts) ----------
+create or replace function public.my_report()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare c public.couples; e private.couple_entitlements; v_me text; v_partner text; v_paid boolean;
+  v_total integer; v_way text; v_ready boolean;
+begin
+  if auth.uid() is null then return null; end if;
+  if (private.paywall_on()).id is null then return jsonb_build_object('enabled', false); end if;
+  select * into c from public.couples where user_a = auth.uid() or user_b = auth.uid() limit 1;
+  if not found then return null; end if;
+  if c.user_a is null or c.user_b is null then
+    return jsonb_build_object('enabled', true, 'partner_joined', false);
+  end if;
+  v_me := case when c.user_a = auth.uid() then 'A' else 'B' end;
+  v_partner := case when v_me = 'A' then 'B' else 'A' end;
+  select * into e from private.couple_entitlements where couple_code = c.code;
+  v_paid := coalesce(e.paid_until > now(), false);
+  select count(*) into v_total from public.daily_missions d
+    where d.couple_code = c.code and ((d.target_role = v_partner and d.accepted) or d.target_role = v_me);
+  select w.k into v_way from (values
+      ('penguin', 1, '안아|산책|걷|눈맞|눈 맞|폰|화면|티타임|톤'),
+      ('parrot', 2, '말|톡|목소리|인사|한마디|문장|칭찬|안부|통화'),
+      ('squirrel', 3, '약속|기념일|계획|코스'),
+      ('bear', 4, '같이|함께|데이트|집에서|노래|영상'),
+      ('rabbit', 5, '선물|깜짝|스티커|편지|비밀|이벤트')) as w(k, ord, re)
+    join public.daily_missions d on d.couple_code = c.code and d.target_role = v_partner and d.accepted
+      and (d.title || ' ' || d.message) ~ w.re
+    group by w.k, w.ord order by count(*) desc, w.ord limit 1;
+  v_ready := v_total >= 3 and v_way is not null;
+  return jsonb_build_object(
+    'enabled', true,
+    'partner_joined', true,
+    'partner_name', case when v_me = 'A' then c.name_b else c.name_a end,
+    'ready', v_ready,
+    'posts_ready', true,
+    'pay_code', e.pay_code,
+    'paid', v_paid,
+    'way_key', case when v_ready then v_way end,
+    'report', case when v_ready and v_paid then jsonb_build_object('mission_key', 'default') end);
+end
+$fn$;
+revoke all on function public.my_report() from public, anon;
+grant execute on function public.my_report() to authenticated;
 
 commit;
 notify pgrst, 'reload schema';

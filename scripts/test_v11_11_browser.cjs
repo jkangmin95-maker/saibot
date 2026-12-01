@@ -8,7 +8,14 @@ const check = (l, ok) => { results.push([l, !!ok]); console.log((ok ? 'PASS ' : 
 const COUPLE = { code: 'S2-AB12CD', name_a: '지수', name_b: '민준', warmth_temp: 39.1, completed_count: 7 };
 const CFG_ON = { enabled: true, price_krw: 4900, checkout_url: 'https://example.imweb.me/shop_view/?idx=1', unlock_eta: '보통 2분 안에 열려요', report_consent: false };
 const REP = { enabled: true, partner_joined: true, partner_name: '민준', ready: true, paid: false, pay_code: null, way_key: 'penguin', report: null, posts_ready: false };
-const A = (key, temp, live, ratio, todo) => ({ key, label: key, temp, live, ratio, why: '설명 문장이에요. 마음은 말로 꺼낼 때 커져요.', todo });
+// why/cite = prod private.temp_area_texts (v11.3) verbatim
+const WHY = {
+  gratitude: ['감사하다고 말해야 감사한 것이 돼요. 마음은 말로 꺼낼 때 커져요.', null],
+  okay: ['서운한 감정은 떠오를 수 있지만, 붙잡는 건 선택이에요. "그럴 수 있지"는 나를 지키는 말이에요.', null],
+  open: ['괴로움은 "당연히 이래야지"라는 내 고정관념에서 시작돼요. 내려놓으면 다툴 일이 줄어요.', null],
+  resp: ['모든 것은 나로부터 비롯되고, 마음은 행동으로 증명돼요. 내가 먼저 하면 관계가 움직여요.', '도서 『긍정학개론』 중에서'],
+};
+const A = (key, temp, live, ratio, todo) => ({ key, label: key, temp, live, ratio, why: WHY[key][0], cite: WHY[key][1], todo });
 const AREAS = [A('gratitude', 36.4, 36.6, 0.375, 'x'), A('okay', 38.2, 38.2, 0.583, 'x'), A('open', 41.1, 41.1, 0.833, 'x'), A('resp', 36.9, 37.2, 0.5, 'x')];
 const DONE = (live, capped) => ({ status: 'done', days_left: 9, next_on: '2026-12-10', last: { total: 37.6, live, bonus: +(live - 37.6).toFixed(1), capped: !!capped, measured_on: '2026-11-26', areas: AREAS } });
 const kst9 = () => { const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return new Date(d + 'T09:00:00+09:00').toISOString(); };
@@ -25,7 +32,7 @@ async function newCtx(browser, w, env) {
     if (p.startsWith('/auth/v1/')) return json(200, {});
     if (p === '/rest/v1/rpc/my_couple') return json(200, { code: c.code, role: 'A', name_a: c.name_a, name_b: c.name_b, partner_joined: true, warmth_temp: c.warmth_temp, completed_count: c.completed_count });
     if (p === '/rest/v1/couples') return json(200, [{ code: c.code, name_a: c.name_a, name_b: c.name_b, warmth_temp: c.warmth_temp, completed_count: c.completed_count, user_a: 'u-a', user_b: 'u-b' }]);
-    if (p === '/rest/v1/daily_missions') return json(200, env.missions);
+    if (p === '/rest/v1/daily_missions') { if (req.method() !== 'GET') (env.writes = env.writes || []).push(req.method()); return json(200, env.missions); }
     if (p === '/rest/v1/rpc/get_paywall_config') return json(200, CFG_ON);
     if (p === '/rest/v1/rpc/my_report') return json(200, env.report);
     if (p === '/rest/v1/rpc/my_insight') return json(200, env.insight);
@@ -58,15 +65,24 @@ async function newCtx(browser, w, env) {
     check(w + ' deliver_today called on open', (ctx.env.delivered || 0) >= 1 || new Date(Date.now() + 9 * 3600e3).getUTCHours() < 9);
     await page.screenshot({ path: `${OUT}/${sfx}mission-feed-9am-v1111.png` });
     const badge = await page.locator('[data-mission-card]').first().innerText();
+    check(w + ' missions: one 사이봇 (no bottom peek/bubble)', !/한 줄이면 충분해요/.test(await page.locator('body').innerText()));
+    check(w + ' mission card: no 도착함 label', !/도착함/.test(badge));
     check(w + ' feed card shows 온도 미션 badge', /온도 미션/.test(badge));
     await page.locator('[data-action="accept-mission"]').first().click();
     await page.waitForTimeout(2600);
     await page.locator('[data-action="switch-tab"][data-tab="warmth"], nav button:has-text("온도")').first().click().catch(() => {});
-    await page.waitForTimeout(250);
+    await page.waitForSelector('[data-rise-chip]', { timeout: 3000 }).catch(() => {});
+    const chipOk = await page.evaluate(() => { const c = document.querySelector('[data-rise-chip]'); if (!c) return false; const r = c.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth; });
+    check(w + ' +0.3°C chip visible on screen', chipOk);
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${OUT}/${sfx}home-live-temp-rise-v1111.png` });
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1200);
     const num = await page.locator('[data-warmth-num]').innerText().catch(() => '');
+    const head = await page.locator('[data-header-temp]').innerText().catch(() => '');
     check(w + ' home shows live temp 38.1 after mission', /38\.1/.test(num));
+    check(w + ' header temp = big number', head && num.startsWith(head));
+    check(w + ' thermometer: no 44 tick', !(await page.locator('main').innerText()).split(/\s+/).includes('44'));
+    check(w + ' accept via RPC only (no direct daily_missions write)', ctx.env.calls.includes('/rest/v1/rpc/accept_mission') && !(ctx.env.writes || []).length);
     await ctx.close();
     // 2) reserved in 비밀방
     ({ ctx, page } = await newCtx(browser, w, { tab: 'saibot' }));
@@ -76,7 +92,11 @@ async function newCtx(browser, w, env) {
     await page.locator('[data-action="send-nudge"]').first().click();
     await page.waitForSelector('[data-reserved]', { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(400);
+    const pos = await page.evaluate(() => { const n = document.querySelector('[data-reserve-notice]'); const bar = document.querySelector('[data-input-bar]'); const inp = document.querySelector('#emotion-input'); if (!n || !bar) return null; return { gap: Math.round(bar.getBoundingClientRect().top - n.getBoundingClientRect().bottom), inView: n.getBoundingClientRect().top > 0 }; });
+    check(w + ' 예약 notice 12px above input bar', pos && pos.gap === 12 && pos.inView);
     await page.screenshot({ path: `${OUT}/${sfx}secret-reserved-v1111.png` });
+    await page.waitForTimeout(2000);
+    check(w + ' 예약 notice gone after 2s', await page.locator('[data-reserve-notice]').count() === 0);
     check(w + ' reserved label shown', await page.locator('[data-reserved]').count() === 1);
     check(w + ' reserve via RPC only (no daily_missions POST)', ctx.env.reserved === 1 && !ctx.env.calls.some((c) => c === '/rest/v1/daily_missions' && false));
     await ctx.close();
@@ -87,6 +107,7 @@ async function newCtx(browser, w, env) {
     const all = await page.locator('[data-temp-screen]').innerText();
     check(w + ' result: new area names', /표현 온도/.test(all) && /여유 온도/.test(all) && /대화 온도/.test(all) && /행동 온도/.test(all) && !/성숙 온도|수용 온도|갈등 온도|해결 온도/.test(all));
     check(w + ' result: no 갈등 hint, no 친구 커플 버튼', !/높을수록 갈등/.test(all) && !/친구 커플/.test(all));
+    check(w + ' area why = real copy (no mock text)', /마음은 말로 꺼낼 때 커져요/.test(all) && !/설명 문장이에요/.test(all));
     const tiers = await page.locator('[data-area-todo]').evaluateAll((els) => els.map((e) => e.dataset.tier));
     check(w + ' tiers by ratio: lo/mid/hi/mid', tiers.join(',') === 'lo,mid,hi,mid');
     const clipped = await page.locator('[data-area-todo]').evaluateAll((els) => els.some((e) => e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).webkitLineClamp !== 'none' && getComputedStyle(e).webkitLineClamp));
@@ -109,6 +130,7 @@ async function newCtx(browser, w, env) {
     await page.screenshot({ path: `${OUT}/${sfx}report-free-v1111.png` });
     const freeHtml = await page.locator('[data-report-modal]').innerHTML();
     check(w + ' free DOM: no real caution/keyword/mission content', !/data-report-caution>|data-report-keywords|data-compat-text/.test(freeHtml) && /data-report-caution-locked/.test(freeHtml));
+    check(w + ' free: keyword rows one line, 14일 once', (await page.locator('[data-kw-row]').evaluateAll((els) => els.length === 3 && els.every((e) => e.getBoundingClientRect().height < 40))) && ((await page.locator('[data-report-modal]').innerText()).match(/최근 14일 기준/g) || []).length === 1);
     check(w + ' free: unlock button text', /우리 커플 속마음 리포트 열기 · 4,900원/.test(await page.locator('[data-report-modal]').innerText()));
     check(w + ' free: 배려 N=2 (this week, both members)', /서로를 위한 작은 배려가 2회 기록됐어요!/.test(await page.locator('[data-report-top]').innerText()));
     check(w + ' free: 30일 line sits below CTA', await page.evaluate(() => { const b = document.querySelector('[data-action="report-unlock"]'); const n = b && b.nextElementSibling; return !!(n && /한 명만 결제해도 30일간 둘 다 열람/.test(n.textContent) && n.getBoundingClientRect().top >= b.getBoundingClientRect().bottom); }));
@@ -123,8 +145,26 @@ async function newCtx(browser, w, env) {
     await page.locator('[data-compat]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/${sfx}report-plus-bottom-v1111.png` });
     const plus = await page.locator('[data-report-modal]').innerText();
+    const kw = await page.locator('[data-kw-row]').evaluateAll((els) => els.map((e) => [e.innerText.replace(/\s+/g, ' ').trim(), e.getBoundingClientRect().height < 40]));
+    check(w + ' plus: keyword rows one line `1 [chip] ▲2회` / `N회`', kw.length === 3 && kw.every((k) => k[1]) && /^1 \S.* ▲2회$/.test(kw[0][0]) && /^3 \S.* 2회$/.test(kw[2][0]) && !/▲/.test(kw[2][0]));
+    check(w + ' plus: (최근 14일 기준) once', (plus.match(/최근 14일 기준/g) || []).length === 1);
     check(w + ' plus: 주의보 real (표현 온도 36.4, -0.6, tier todo)', /표현 온도 36\.4°C/.test(plus) && /-0\.6도/.test(plus) && /덕분에 편했어/.test(plus));
     check(w + ' plus: no scare words', !/이별|위험|확률/.test(plus));
+    await ctx.close();
+    // 6) combo result: type cards use full width + compat card
+    ({ ctx, page } = await newCtx(browser, w, { tab: 'warmth' }));
+    await page.locator('[data-action="open-combo"]').click(); await page.waitForTimeout(1500);
+    const gap = await page.locator('[data-type-card]').evaluateAll((cards) => Math.max(...cards.map((c) => { const inner = c.getBoundingClientRect().right - parseFloat(getComputedStyle(c).paddingRight);
+      return Math.max(...[...c.querySelectorAll('[data-type-feat]')].map((p) => { const r = document.createRange(); r.selectNodeContents(p); return Math.round(inner - Math.max(...[...r.getClientRects()].map((x) => x.right))); })); })));
+    check(w + ' combo: type card text uses full width (max right gap ' + gap + 'px < 30)', gap < 30);
+    check(w + ' combo: compat card shown (COMPAT_FULL_ON_RESULT)', await page.locator('[data-compat]').count() === 1);
+    await page.locator('[data-compat]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/${sfx}combo-compat-v1111.png` });
+    await ctx.close();
+    // 7) settings: 「리포트에 비밀방 주제 쓰기」 hidden
+    ({ ctx, page } = await newCtx(browser, w, { tab: 'warmth' }));
+    await page.locator('[data-action="open-settings"]').first().click().catch(() => {}); await page.waitForTimeout(600);
+    check(w + ' settings: 비밀방 주제 toggle hidden', !/리포트에 비밀방 주제 쓰기/.test(await page.locator('body').innerText()) && await page.locator('[data-action="grant-secret-report"]').count() === 0);
     await ctx.close();
   }
   await browser.close();

@@ -1,5 +1,6 @@
 -- Rollback for supabase_migration_v11_11_core.sql: restores the v11.10 functions (send_secret_mission delivers at once again,
 -- my_temp without live/ratio, submit_temp v11.5 counting, heart via daily_missions.sender_id) and drops the v11.11 tables.
+-- Also restores the v8 missions policy/grants, v9.1 accept_mission and v11 my_report.
 -- Pending reservations are deleted (never delivered). Already delivered 09:00 missions stay in daily_missions (sender_id null).
 set client_encoding = 'UTF8';
 begin;
@@ -307,5 +308,148 @@ revoke all on function public.create_self_mission() from public, anon, authentic
 grant execute on function public.create_self_mission() to authenticated;
 revoke all on function private.heart_candidates(text, uuid, uuid) from public, anon, authenticated;
 revoke all on function private.stamp_mission_ids() from public, anon, authenticated;
+drop policy if exists "missions_member_select" on public.daily_missions;
+drop policy if exists "missions_member_all" on public.daily_missions;
+create policy "missions_member_all" on public.daily_missions for all to authenticated
+  using (public.is_couple_member(couple_code))
+  with check (public.is_couple_member(couple_code));
+grant select, insert, update, delete on public.daily_missions to authenticated;
+CREATE OR REPLACE FUNCTION public.accept_mission(p_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  m public.daily_missions;
+  c public.couples;
+  v_role text;
+begin
+  if v_uid is null then raise exception 'not_authenticated' using errcode = '28000'; end if;
+  select * into m from public.daily_missions where id = p_id for update;
+  if not found then raise exception 'mission_not_found' using errcode = 'P0002'; end if;
+  select * into c from public.couples where code = m.couple_code for update;
+  if c.user_a = v_uid then v_role := 'A';
+  elsif c.user_b = v_uid then v_role := 'B';
+  else raise exception 'mission_not_found' using errcode = 'P0002';
+  end if;
+  if m.target_role <> v_role then
+    raise exception 'not_your_mission' using errcode = 'P0001';
+  end if;
+  if not m.accepted then
+    update public.daily_missions set accepted = true, accepted_at = now() where id = p_id;
+    update public.couples
+      set warmth_temp = least(45.0, warmth_temp + 1.2), completed_count = completed_count + 1
+      where code = c.code;
+  end if;
+  return public.my_couple();
+end
+$function$;
+CREATE OR REPLACE FUNCTION public.my_report()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare c public.couples; e private.couple_entitlements; v_me text; v_partner text; v_paid boolean;
+  v_total integer; v_way text; v_topics jsonb; v_ready boolean; v_partner_uid uuid; v_secret_n integer;
+  v_secret_hit boolean; snap private.report_snapshots;
+  -- 비밀방 keys count only from posts written before today (KST): the gate and the report move at most once a day,
+  -- at KST midnight, and a post cannot be tied to a report change the same day.
+  v_cut timestamptz := date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul';
+begin
+  if auth.uid() is null then return null; end if;
+  if (private.paywall_on()).id is null then return jsonb_build_object('enabled', false); end if;
+  select * into c from public.couples where user_a = auth.uid() or user_b = auth.uid() limit 1;
+  if not found then return null; end if;
+  if c.user_a is null or c.user_b is null then
+    return jsonb_build_object('enabled', true, 'partner_joined', false);
+  end if;
+  v_me := case when c.user_a = auth.uid() then 'A' else 'B' end;
+  v_partner := case when v_me = 'A' then 'B' else 'A' end;
+  v_partner_uid := case when v_me = 'A' then c.user_b else c.user_a end;
+  select * into e from private.couple_entitlements where couple_code = c.code;
+  v_paid := coalesce(e.paid_until > now(), false);
+
+  -- the partner's 비밀방 entries written at/after the partner's own [확인했어요] for this couple
+  select count(*) into v_secret_n from private.secret_topic_tags t
+    join private.secret_report_consents s on s.user_id = t.author_user and s.couple_code = t.couple_code
+    where t.couple_code = c.code and t.author_user = v_partner_uid and t.created_at >= s.consented_at and t.created_at < v_cut;
+
+  select count(*) into v_total from public.daily_missions d
+    where d.couple_code = c.code and ((d.target_role = v_partner and d.accepted) or d.target_role = v_me);
+
+  select w.k into v_way from (values
+      ('penguin', 1, '안아|산책|걷|눈맞|눈 맞|폰|화면|티타임|톤'),
+      ('parrot', 2, '말|톡|목소리|인사|한마디|문장|칭찬|안부|통화'),
+      ('squirrel', 3, '약속|기념일|계획|코스'),
+      ('bear', 4, '같이|함께|데이트|집에서|노래|영상'),
+      ('rabbit', 5, '선물|깜짝|스티커|편지|비밀|이벤트')) as w(k, ord, re)
+    join public.daily_missions d on d.couple_code = c.code and d.target_role = v_partner and d.accepted
+      and (d.title || ' ' || d.message) ~ w.re
+    group by w.k, w.ord order by count(*) desc, w.ord limit 1;
+
+  v_ready := v_total >= 3 and v_way is not null;
+
+  if v_ready and v_paid then
+    select * into snap from private.report_snapshots where couple_code = c.code and viewer_user = auth.uid();
+    if found and snap.made_at > now() - interval '7 days' then
+      v_topics := snap.topics;
+    else
+      select exists (select 1 from private.secret_topic_tags t
+          join private.secret_report_consents s on s.user_id = t.author_user and s.couple_code = t.couple_code
+          where coalesce(v_secret_n, 0) >= 3 and t.couple_code = c.code and t.author_user = v_partner_uid
+            and t.created_at >= s.consented_at and t.created_at < v_cut and t.topic <> 'default'
+          group by t.topic having count(*) >= 2)
+        into v_secret_hit;
+
+      select coalesce(jsonb_agg(t.k order by t.n desc, t.ord), '[]'::jsonb) into v_topics from (
+        select x.k, x.ord, sum(x.n) n from (
+          select w.k, w.ord, count(*) n from (values
+              ('phone', 1, '폰|스마트폰|핸드폰|휴대폰|유튜브|인스타|릴스|게임|화면|만 보|만봐'),
+              ('contact', 2, '연락|답장|읽씹|카톡|톡|전화|바빠|바쁘|바쁨|무소식|기다리'),
+              ('affection', 3, '표현|사랑|좋아|예쁘|애정|스킨십|안아|고마|관심|무심|외로'),
+              ('date', 4, '데이트|코스|계획|약속|주말|식당|카페|매번 나만|맨날 나만'),
+              ('tone', 5, '말투|짜증|화내|차가|무뚝뚝|단답|퉁명|상처|예민')) as w(k, ord, re)
+            join public.daily_missions d on d.couple_code = c.code and d.target_role = v_me
+              and lower(d.title || ' ' || d.message) ~ w.re
+            group by w.k, w.ord
+          union all
+          select t.topic, array_position(array['phone', 'contact', 'affection', 'date', 'tone'], t.topic), count(*)
+            from private.secret_topic_tags t
+            join private.secret_report_consents s on s.user_id = t.author_user and s.couple_code = t.couple_code
+            where coalesce(v_secret_n, 0) >= 3
+              and t.couple_code = c.code and t.author_user = v_partner_uid and t.created_at >= s.consented_at and t.created_at < v_cut
+              and t.topic <> 'default'
+            group by t.topic
+            having count(*) >= 2
+        ) x group by x.k, x.ord order by sum(x.n) desc, x.ord limit 3) t;
+
+      if coalesce(v_secret_hit, false) then
+        insert into private.report_snapshots(couple_code, viewer_user, topics, made_at)
+          values (c.code, auth.uid(), v_topics, now())
+        on conflict (couple_code, viewer_user) do update set topics = excluded.topics, made_at = excluded.made_at;
+      end if;
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'enabled', true,
+    'partner_joined', true,
+    'partner_name', case when v_me = 'A' then c.name_b else c.name_a end,
+    'ready', v_ready,
+    'posts_ready', coalesce(v_secret_n, 0) >= 3,
+    'pay_code', e.pay_code,
+    'paid', v_paid,
+    'way_key', case when v_ready then v_way end,
+    'report', case when v_ready and v_paid then jsonb_build_object(
+      'topics', v_topics,
+      'mission_key', coalesce(v_topics ->> 0, 'default')) end);
+end $function$;
+revoke all on function public.accept_mission(text) from public, anon, authenticated;
+grant execute on function public.accept_mission(text) to authenticated;
+revoke all on function public.my_report() from public, anon;
+grant execute on function public.my_report() to authenticated;
 commit;
 notify pgrst, 'reload schema';
