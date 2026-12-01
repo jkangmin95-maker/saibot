@@ -296,7 +296,7 @@
     (function () {
       const AVATAR_SRC = "./icon-192.png";
       const STORAGE_PREFIX = "urisai_state_v8_"; // v9도 같은 키 사용 (대화 기록 유지)
-      const APP_VERSION = "v11-12-1";
+      const APP_VERSION = "v11-12-2";
 
       // v11.6 사이봇 말풍선 문구 — 전부 여기서만 바꾼다 (Product Marketer 최종 문구). 앱 어디에도 쪽수는 넣지 않는다.
       const SAIBOT_LINES = {
@@ -851,8 +851,9 @@
         n.className = 'absolute mx-auto text-center px-3.5 py-2 rounded-full bg-[#2D3436] text-white text-xs font-bold shadow-sm animate-pop z-20';
         n.style.cssText = 'left:0;right:0;width:max-content;max-width:calc(100% - 24px)';
         // v11.12: 입력칸 바로 위 16px (미션 카드·🌙 칩을 가리지 않게)
-        const box = bar.querySelector('[data-input-box]');
-        n.style.bottom = box ? Math.round(bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top + 16) + 'px' : 'calc(100% + 13px)';
+        // v11.12-2: 해시태그 줄 바로 위 8px (칩을 가리지 않게)
+        const row = bar.querySelector('[data-chip-row]') || bar.querySelector('[data-input-box]');
+        n.style.bottom = row ? (bar.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(bar).borderBottomWidth) || 0) - row.getBoundingClientRect().top + 8).toFixed(2) + 'px' : 'calc(100% + 13px)';
         n.textContent = '예약됐어요. 내일 아침 9시에 도착해요';
         bar.appendChild(n);
         setTimeout(() => n.remove(), 2000);
@@ -2600,7 +2601,7 @@
             <!-- 빠른 태그 + 입력창 -->
             <div class="relative bg-white border-t border-[#FF8A80]/15 px-3.5 pt-2.5 pb-3" data-input-bar>
               ${renderSecretInfoLine()}
-              <div class="flex gap-1.5 overflow-x-auto pb-2 no-scrollbar">
+              <div class="flex gap-1.5 overflow-x-auto pb-2 no-scrollbar" data-chip-row>
                 ${QUICK_TAGS.map((t) => `
                   <button type="button" data-action="quick-tag" data-sample="${esc(t.sample)}" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FFF9F5] text-[#2D3436] border border-[#FF8A80]/30 hover:bg-[#FF8A80] hover:text-white transition-colors">
                     ${esc(t.label)}
@@ -3605,7 +3606,10 @@
           if (action === 'accept-mission') {
             const dm = state.missions.find((m) => m.id === id);
             const isSelf = (state.selfMissions || []).some((m) => m.id === id);
-            if (!isSelf && dm && !dm.accepted && !dm.accepting && !tmBusy.has(id)) { openProofSheet(id); return; }
+            const sm = isSelf && (state.selfMissions || []).find((m) => m.id === id);
+            // v11.12-2: 모든 미션(기본·추천·연인이 보낸 미션)의 [했어요]가 같은 인증 시트를 연다
+            const tgt = sm || dm;
+            if (tgt && !tgt.accepted && !tgt.accepting && !tmBusy.has(id)) { openProofSheet(id); return; }
           } else {
             const ps = state.proofSheet; if (!ps) return;
             id = ps.id;
@@ -3632,8 +3636,9 @@
               selfM.accepted = Boolean(r && r.accepted);
               selfM.accepting = false;
               render();
-              if (!fx) showToast(tempLast() ? '미션 완료! 온도가 올라갔어요 💛' : '미션 완료! 다음에 잴 때 온도에 담겨요 💛');
+              if (!fx && !(proof && (proof.memo || proof.photo))) showToast(tempLast() ? '미션 완료! 온도가 올라갔어요 💛' : '미션 완료! 다음에 잴 때 온도에 담겨요 💛');
             bumpLiveTemp();
+            if (selfM.accepted && proof && (proof.memo || proof.photo)) saveProof(id, proof);
             } catch (_e) {
               selfM.accepting = false; selfM.accepted = false; render();
               showToast('잠시 후 다시 시도해 주세요');
@@ -4230,7 +4235,7 @@
       function closeProofSheet() { const ps = state.proofSheet; if (ps && ps.preview) { try { URL.revokeObjectURL(ps.preview); } catch (_e) {} } state.proofSheet = null; }
       function renderProofSheet() {
         const ps = state.proofSheet; if (!ps) return '';
-        const m = state.missions.find((x) => x.id === ps.id);
+        const m = state.missions.find((x) => x.id === ps.id) || (state.selfMissions || []).find((x) => x.id === ps.id);
         const first = proofSheetAnim !== ps.id; proofSheetAnim = ps.id;
         return `
             <div class="fixed inset-0 z-50 bg-[#2D3436]/45 flex items-end justify-center" data-proof-sheet-wrap>
