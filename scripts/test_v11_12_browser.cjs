@@ -157,6 +157,8 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
       return { gap: Math.round(rr.top - nr.bottom), overTags: tags.some((t) => !(nr.bottom <= t.top || nr.top >= t.bottom)), overChip: !(nr.bottom <= cr.top || nr.top >= cr.bottom), overCard: nr.top < dl.bottom && nr.bottom > dl.top }; });
     console.log('TOAST ' + JSON.stringify(tp));
     check(w + ' toast 8px above the hashtag chip row, not over the chips / mission card / 🌙 chip', tp && tp.gap === 8 && !tp.overTags && !tp.overChip && !tp.overCard);
+    const lk = await page.evaluate(() => { const l = document.querySelector('[data-secret-lock]'); return l && { op: getComputedStyle(l).opacity, tr: getComputedStyle(l).transitionProperty }; });
+    check(w + ' 🔒 notice faded to opacity 0 while the reservation toast is up', lk && lk.op === '0' && /opacity/.test(lk.tr || ''));
     await shot(page, 'secret-reserved');
     await shot(page, 'secret-after-send');
     await page.waitForTimeout(6500); // at least one 6s sync tick after sending
@@ -168,6 +170,7 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     await page.locator('[data-app-nav]').screenshot({ path: `${OUT}/${sfx}secret-tabbar-v11122.png` });
     await page.waitForTimeout(2000);
     check(w + ' toast gone after 2s', await page.locator('[data-reserve-notice]').count() === 0);
+    check(w + ' 🔒 notice restored after toast hides', await page.evaluate(() => getComputedStyle(document.querySelector('[data-secret-lock]')).opacity) === '1');
     await tab(page, 'warmth');
     await page.waitForTimeout(400);
     check(w + ' tab bar white again on leave', await page.evaluate(() => getComputedStyle(document.querySelector('[data-app-nav]')).backgroundColor) === 'rgb(255, 255, 255)');

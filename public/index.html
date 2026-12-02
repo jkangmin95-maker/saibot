@@ -278,6 +278,11 @@
     @keyframes zzan{from{opacity:0;transform:scale(.4) translateY(6px)}to{opacity:1;transform:none}}
     .rp-head{position:sticky;top:-20px;z-index:5;background:#fff;height:56px;box-sizing:border-box;border-bottom:1px solid transparent;box-shadow:0 4px 12px rgba(45,52,54,0);transition:border-color .2s,box-shadow .2s}
     .rp-head.is-scrolled{border-bottom-color:#F1E4E2;box-shadow:0 4px 12px rgba(45,52,54,.06)}
+    #fresh-strip{position:absolute;left:0;right:0;top:0;height:28px;z-index:50;background:#FFF1EF;display:flex;align-items:center;justify-content:space-between;padding:0 12px;box-sizing:border-box}
+    #fresh-strip button{height:28px;padding:0;border:0;background:none;color:#FF8A80;font-size:12px;font-weight:700;line-height:28px;cursor:pointer}
+    body.fresh-mode #app{padding-top:28px;box-sizing:border-box}
+    body.fresh-mode #onb{top:28px;height:calc(var(--app-h, 100%) - 28px)}
+    [data-secret-lock]{transition:opacity 200ms}
     @media (prefers-reduced-motion: reduce){.secret-dark.sd-enter,.note-up,.zzan,.hdr-in-dark,.hdr-in-light,.nav-in-dark,.nav-in-light{animation:none!important}}
   </style>
   <!-- After the page <style> so utilities win over .safe-top/.safe-bottom, matching the old CDN inject order. -->
@@ -296,7 +301,7 @@
     (function () {
       const AVATAR_SRC = "./icon-192.png";
       const STORAGE_PREFIX = "urisai_state_v8_"; // v9도 같은 키 사용 (대화 기록 유지)
-      const APP_VERSION = "v11-12-2";
+      const APP_VERSION = "v11-12-3";
 
       // v11.6 사이봇 말풍선 문구 — 전부 여기서만 바꾼다 (Product Marketer 최종 문구). 앱 어디에도 쪽수는 넣지 않는다.
       const SAIBOT_LINES = {
@@ -422,6 +427,14 @@
           if (!decodeReviewK(k)) return;
           localStorage.setItem(REVIEW_K, k);
           reviewLogin = 'A';
+        } catch (_e) {}
+      })();
+      // v11.12-3 테스트 모드: ?fresh=1 마다 새 익명 계정으로 첫 온보딩부터. 실제 카카오 세션은 이 기기에서만 지운다(scope:local).
+      const FRESH_K = 'urisai_fresh_pair';
+      let wantFresh = false, freshMode = false, freshRole = 'A', freshBusy = false, reserveToastOn = false;
+      (function captureFresh() {
+        try {
+          if (new URLSearchParams(location.search).get('fresh') === '1') { wantFresh = true; freshMode = true; }
         } catch (_e) {}
       })();
       // v11.9 ?review=1: 서버 allowlist(am_reviewer)에 있는 계정일 때만 설정을 연다. 값 자체에는 권한이 없다.
@@ -856,7 +869,15 @@
         n.style.bottom = row ? (bar.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(bar).borderBottomWidth) || 0) - row.getBoundingClientRect().top + 8).toFixed(2) + 'px' : 'calc(100% + 13px)';
         n.textContent = '예약됐어요. 내일 아침 9시에 도착해요';
         bar.appendChild(n);
-        setTimeout(() => n.remove(), 2000);
+        reserveToastOn = true;
+        const lock = document.querySelector('[data-secret-lock]');
+        if (lock) lock.style.opacity = '0';
+        setTimeout(() => {
+          n.remove();
+          reserveToastOn = false;
+          const lock2 = document.querySelector('[data-secret-lock]');
+          if (lock2) lock2.style.opacity = '1';
+        }, 2000);
       }
       function kstToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
       // v10: 공유 동의 상태 반영. 바뀌었으면 true
@@ -1191,11 +1212,12 @@
 
       // 비밀방 — 입력창 위 한 줄 (v11.6: 리포트 설명 카드·펼치기 제거)
       function renderSecretInfoLine() {
-        return `<p class="w-full text-left text-[11px] text-[#9AA5A9] pb-2" data-secret-lock>🔒 ${esc(SAIBOT_LINES.secretLock)}</p>`;
+        return `<p class="w-full text-left text-[11px] text-[#9AA5A9] pb-2" data-secret-lock style="opacity:${reserveToastOn ? '0' : '1'}">🔒 ${esc(SAIBOT_LINES.secretLock)}</p>`;
       }
 
       // v10: 퍼널 카운터 (실패해도 무시)
       function logEvent(name) {
+        if (freshMode) return;
         sbFetchQuiet('rpc/log_event', { method: 'POST', body: JSON.stringify({ p_event: name }) });
       }
 
@@ -3341,6 +3363,7 @@
           root.innerHTML = renderLanding() + renderModals();
           lastRenderedTab = '';
           syncOnboarding();
+          syncFreshStrip();
           if (keep) {
             const el = document.getElementById(keep.id);
             if (el) { try { el.focus({ preventScroll: true }); el.setSelectionRange(keep.s, keep.e); } catch (_e) {} }
@@ -3349,6 +3372,7 @@
         }
 
         syncOnboarding();
+        syncFreshStrip();
         const gratCaret = gratitudeCaret();
         const otherPending = state.missions.filter((m) => !m.accepted && (m.targetRole === 'BOTH' || m.targetRole === state.role)).length;
 
@@ -3446,8 +3470,24 @@
           action = 'accept-mission';
         }
 
+        if (action === 'fresh-reset') {
+          location.replace(location.pathname + '?fresh=1');
+          return;
+        }
+        if (action === 'fresh-switch') {
+          if (!freshMode || freshBusy) return;
+          freshBusy = true;
+          try {
+            const to = freshRole === 'B' ? 'A' : 'B';
+            if (await freshSwitchTo(to)) showToast(to === 'B' ? '연인 화면이에요' : '내 화면이에요');
+          } catch (_e) {
+            showToast('연인 화면으로 바꾸지 못했어요');
+          } finally { freshBusy = false; }
+          return;
+        }
         if (action === 'kakao-login' && onbPreview) {
           onbPreview = false;
+          try { localStorage.setItem(ONB_KEY, '1'); } catch (_e) {}
           render();
           return;
         }
@@ -4412,6 +4452,116 @@
         }
       }
 
+      function syncFreshStrip() {
+        const host = document.getElementById('app') && document.getElementById('app').parentElement;
+        let el = document.getElementById('fresh-strip');
+        if (!freshMode) {
+          if (el) el.remove();
+          document.body.classList.remove('fresh-mode');
+          return;
+        }
+        document.body.classList.add('fresh-mode');
+        if (!host) return;
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'fresh-strip';
+          el.setAttribute('data-fresh-strip', '');
+          host.appendChild(el);
+        }
+        const partner = freshRole === 'B';
+        el.innerHTML = '<button type="button" data-action="fresh-reset">테스트 모드 · 처음부터 다시</button>'
+          + '<button type="button" data-action="fresh-switch">' + (partner ? '내 화면 보기' : '연인 화면 보기') + '</button>';
+      }
+
+      function freshPair() {
+        try { return JSON.parse(sessionStorage.getItem(FRESH_K) || 'null'); } catch (_e) { return null; }
+      }
+      function saveFreshPair(pack) {
+        try { sessionStorage.setItem(FRESH_K, JSON.stringify(pack)); } catch (_e) {}
+      }
+      async function clearFreshLocal() {
+        try { if (sb) await sb.auth.signOut({ scope: 'local' }); } catch (_e) {}
+        try {
+          const wipe = (store) => {
+            const ks = [];
+            for (let i = 0; i < store.length; i++) ks.push(store.key(i));
+            ks.forEach((k) => { if (k && (k.indexOf('urisai_') === 0 || k.indexOf('sb-') === 0)) store.removeItem(k); });
+          };
+          wipe(localStorage); wipe(sessionStorage);
+        } catch (_e) {}
+        try {
+          if (window.caches && caches.keys) {
+            const names = await caches.keys();
+            await Promise.all(names.filter((n) => String(n).indexOf('urisai-pwa') === 0).map((n) => caches.delete(n)));
+          }
+        } catch (_e) {}
+      }
+      async function mintFreshUser() {
+        const r = await sb.auth.signInAnonymously({ options: { data: { urisai_fresh: true } } });
+        const sess = r && r.data && r.data.session;
+        if (!sess || !sess.access_token || !sess.refresh_token || !sess.user) throw (r && r.error) || new Error('fresh_signin');
+        return { access: sess.access_token, refresh: sess.refresh_token, id: sess.user.id };
+      }
+      async function startFresh() {
+        freshMode = true; freshRole = 'A'; freshBusy = true;
+        try {
+          await clearFreshLocal();
+          const a = await mintFreshUser();
+          saveFreshPair({ a: a, b: null, role: 'A' });
+          onbPreview = true;
+          try { localStorage.removeItem(ONB_KEY); } catch (_e) {}
+        } finally { freshBusy = false; }
+      }
+      async function mintPartner(pack) {
+        if (pack.b && pack.b.access) return pack;
+        const a = pack.a;
+        try { await sb.auth.signOut({ scope: 'local' }); } catch (_e) {}
+        pack.b = await mintFreshUser();
+        saveFreshPair(pack);
+        const r = await sb.auth.setSession({ access_token: a.access, refresh_token: a.refresh });
+        if (r && r.error) throw r.error;
+        return pack;
+      }
+      async function ensureFreshCouple(pack) {
+        if (pack.joined && pack.code) return;
+        await mintPartner(pack);
+        const go = async (acc) => {
+          const r = await sb.auth.setSession({ access_token: acc.access, refresh_token: acc.refresh });
+          if (r && r.error) throw r.error;
+        };
+        await go(pack.a);
+        let c = await rpc('my_couple', {});
+        if (!c || !c.code) c = await rpc('create_couple', { nickname: '지수' });
+        if (!c || !c.code) throw new Error('no_couple');
+        pack.code = c.code;
+        if (!c.partner_joined) {
+          await go(pack.b);
+          const j = await rpc('join_couple', { p_code: c.code, nickname: '민준' });
+          if (!j || !j.code) throw new Error('join_failed');
+        }
+        pack.joined = true;
+        saveFreshPair(pack);
+      }
+      async function freshSwitchTo(to) {
+        const pack = freshPair();
+        if (!pack || !pack.a) return false;
+        await ensureFreshCouple(pack);
+        if (!pack.b) return false;
+        const acc = to === 'B' ? pack.b : pack.a;
+        bootedUserId = null;
+        const set = await sb.auth.setSession({ access_token: acc.access, refresh_token: acc.refresh });
+        if (set && set.error) throw set.error;
+        freshRole = to;
+        pack.role = to;
+        saveFreshPair(pack);
+        onbPreview = false;
+        try { localStorage.setItem(ONB_KEY, '1'); } catch (_e) {}
+        const r = await sb.auth.getSession();
+        await onSignedIn(r && r.data && r.data.session);
+        render();
+        return true;
+      }
+
       async function boot() {
         render();
         if (!sb) {
@@ -4429,17 +4579,26 @@
               state.phase = 'signedOut';
               render();
             }
-          } else if (session && (event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && !reviewLogin))) {
+          } else if (session && !freshBusy && (event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && !reviewLogin && !wantFresh))) {
             setTimeout(function () { onSignedIn(session); }, 0);
           }
         });
+        if (wantFresh) {
+          try { await startFresh(); }
+          catch (_e) {
+            state.phase = 'signedOut';
+            render();
+            showToast('테스트 모드를 시작하지 못했어요');
+            return;
+          }
+        }
         let session = null;
         try {
           const r = await sb.auth.getSession();
           session = r && r.data && r.data.session;
         } catch (_e) {}
         cleanAuthUrl();
-        if (reviewLogin) {
+        if (reviewLogin && !wantFresh) {
           await reviewSignIn(reviewLogin, true);
           reviewLogin = '';
           try {
@@ -4449,6 +4608,7 @@
         }
         if (session) {
           await onSignedIn(session);
+          if (wantFresh) { onbPreview = true; render(); }
         } else {
           state.phase = 'signedOut';
           render();
