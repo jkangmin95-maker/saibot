@@ -51,7 +51,9 @@ async function newCtx(browser, w, env) {
     if (p === '/rest/v1/rpc/my_partner_proofs') return json(200, env.proofs);
     if (p === '/rest/v1/rpc/sai_chat') return json(200, { reply: '그 마음 충분히 이해돼요. 오늘 이렇게 전해 볼게요.', missions: [{ title: '오늘의 장점 하나 보내기', message: '오늘 문득 떠오른 연인의 예쁜 점 한 가지를 톡으로 보내 보세요.' }, { title: '5초 동안 꽉 안아주기', message: '오늘 만나면 아무 말 없이 5초 동안 따뜻하게 안아 주세요.' }] });
     if (p === '/rest/v1/rpc/send_secret_mission') { env.reserved = (env.reserved || 0) + 1; return json(200, { id: 'm-1', reserved: true }); }
-    if (p === '/rest/v1/rpc/my_self_missions' || p === '/rest/v1/rpc/my_heart_notices') return json(200, []);
+    if (p === '/rest/v1/rpc/my_self_missions') return json(200, env.selfMissions || []);
+    if (p === '/rest/v1/rpc/accept_self_mission') { env.selfMissions = (env.selfMissions || []).map((m) => Object.assign({}, m, { accepted: true, accepted_at: new Date().toISOString() })); env.temp = DONE(+(env.temp.last.live + 0.3).toFixed(1)); env.selfAccepted = (env.selfAccepted || 0) + 1; return json(200, { accepted: true, first: true }); }
+    if (p === '/rest/v1/rpc/my_heart_notices') return json(200, []);
     if (p === '/rest/v1/rpc/create_self_mission') return json(400, { message: 'no' });
     if (p === '/rest/v1/rpc/am_reviewer') return json(200, false);
     if (p === '/rest/v1/rpc/my_share_consent') return json(200, null);
@@ -73,7 +75,7 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
   const browser = await chromium.launch();
   for (const w of (process.env.W ? [Number(process.env.W)] : [390, 360])) {
     const sfx = (w === 390 ? 'm390' : 'm360') + '-';
-    const shot = (page, name) => page.screenshot({ path: `${OUT}/${sfx}${name}-v1112.png` });
+    const shot = (page, name) => page.screenshot({ path: `${OUT}/${sfx}${name}-v11122.png` });
     // 1) home first screen: 홈 tab first + active on open, temp card 120px, mission button above the fold, no invite code
     let { ctx, page } = await newCtx(browser, w, {});
     const navTxt = await page.locator('nav').innerText();
@@ -150,10 +152,11 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     const rc = await page.evaluate(() => { const r = document.querySelector('[data-reserved]'); return r && { t: r.textContent.trim(), fs: getComputedStyle(r).fontSize, c: getComputedStyle(r).color }; });
     check(w + ' reserved chip 「🌙 내일 아침 도착 예정」 13px #A9AEC2', rc && rc.t === '🌙 내일 아침 도착 예정' && rc.fs === '13px' && rc.c === 'rgb(169, 174, 194)');
     check(w + ' toast says tomorrow 9시', /내일 아침 9시/.test(await page.locator('[data-reserve-notice]').innerText().catch(() => '')));
-    const tp = await page.evaluate(() => { const n = document.querySelector('[data-reserve-notice]'); const box = document.querySelector('[data-input-box]'); const chip = document.querySelector('[data-reserved]'); if (!n || !box) return null; const nr = n.getBoundingClientRect(), cr = chip.getBoundingClientRect(), dl = chip.closest('[data-draft-list]').getBoundingClientRect();
-      return { gap: Math.round(box.getBoundingClientRect().top - nr.bottom), overChip: !(nr.bottom <= cr.top || nr.top >= cr.bottom), overCard: nr.top < dl.bottom && nr.bottom > dl.top }; });
+    const tp = await page.evaluate(() => { const n = document.querySelector('[data-reserve-notice]'); const row = document.querySelector('[data-chip-row]'); const chip = document.querySelector('[data-reserved]'); if (!n || !row) return null; const nr = n.getBoundingClientRect(), rr = row.getBoundingClientRect(), cr = chip.getBoundingClientRect(), dl = chip.closest('[data-draft-list]').getBoundingClientRect();
+      const tags = [...row.children].map((t) => t.getBoundingClientRect());
+      return { gap: Math.round(rr.top - nr.bottom), overTags: tags.some((t) => !(nr.bottom <= t.top || nr.top >= t.bottom)), overChip: !(nr.bottom <= cr.top || nr.top >= cr.bottom), overCard: nr.top < dl.bottom && nr.bottom > dl.top }; });
     console.log('TOAST ' + JSON.stringify(tp));
-    check(w + ' toast 16px above input, not over the mission card / 🌙 chip', tp && tp.gap === 16 && !tp.overChip && !tp.overCard);
+    check(w + ' toast 8px above the hashtag chip row, not over the chips / mission card / 🌙 chip', tp && tp.gap === 8 && !tp.overTags && !tp.overChip && !tp.overCard);
     await shot(page, 'secret-reserved');
     await shot(page, 'secret-after-send');
     await page.waitForTimeout(6500); // at least one 6s sync tick after sending
@@ -162,7 +165,7 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
       return { bg: getComputedStyle(n).backgroundColor, un: un.map((b) => getComputedStyle(b.querySelector('span:nth-child(2)')).color), sel: getComputedStyle(sel.querySelector('span:nth-child(2)')).color }; });
     console.log('NAV ' + JSON.stringify(nv));
     check(w + ' 비밀방 tab bar: bg #1E2233, unselected #A9AEC2, selected coral', nv.bg === 'rgb(30, 34, 51)' && nv.un.every((c) => c === 'rgb(169, 174, 194)') && nv.sel === 'rgb(255, 138, 128)');
-    await page.locator('[data-app-nav]').screenshot({ path: `${OUT}/${sfx}secret-tabbar-v1112.png` });
+    await page.locator('[data-app-nav]').screenshot({ path: `${OUT}/${sfx}secret-tabbar-v11122.png` });
     await page.waitForTimeout(2000);
     check(w + ' toast gone after 2s', await page.locator('[data-reserve-notice]').count() === 0);
     await tab(page, 'warmth');
@@ -197,6 +200,30 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     await page.locator('[data-action="proof-skip"]').click(); await page.waitForTimeout(2500);
     check(w + ' 그냥 완료할게요: accepted, no proof call', ctx.env.accepted === 1 && !ctx.env.proof && !ctx.env.calls.includes('/rest/v1/rpc/add_mission_proof'));
     await ctx.close();
+    // v11.12-2: daily basic mission (오늘의 커플 추천 팁 = self mission) on 홈 also opens the sheet
+    const SM = { id: 'sm-20261201-a', title: '고마운 일 하나 말로 전하기', badge: '오늘의 커플 추천 팁', message: '오늘 연인이 해 준 작은 일 하나를 골라 고맙다고 말해 보세요.', accepted: false, accepted_at: null, created_at: kst9() };
+    ({ ctx, page } = await newCtx(browser, w, { missions: [], selfMissions: [SM] }));
+    await tab(page, 'warmth');
+    const bb = page.locator(`[data-action="accept-mission"][data-id="${SM.id}"]`).first();
+    check(w + ' basic mission [했어요] visible on 홈', await bb.isVisible());
+    await bb.click(); await page.waitForTimeout(600);
+    const bs = await page.evaluate(() => { const s = document.querySelector('[data-proof-sheet]'); return s && { t: s.innerText, max: s.querySelector('#proof-memo').maxLength, skip: !!s.querySelector('[data-action="proof-skip"]'), cam: !!s.querySelector('[data-proof-photo-btn]') }; });
+    check(w + ' basic mission: same proof sheet (memo 40, 📷, 그냥 완료할게요), not completed yet', bs && bs.max === 40 && bs.skip && bs.cam === PH && !ctx.env.selfAccepted);
+    await page.fill('#proof-memo', '설거지 해줘서 고맙다고 말했어요');
+    if (PH && fs.existsSync(BIG)) { await page.setInputFiles('#proof-file', BIG); await page.waitForSelector('[data-proof-preview]', { timeout: 15000 }).catch(() => {}); }
+    await page.waitForTimeout(400);
+    await shot(page, 'proof-sheet-basic');
+    await page.locator('[data-action="proof-send"]').click(); await page.waitForTimeout(3500);
+    const bu = ctx.env.uploads[0];
+    check(w + ' basic mission: accept_self_mission once (+0.3) then add_mission_proof(memo + photo) for that id', ctx.env.selfAccepted === 1 && ctx.env.proof && ctx.env.proof.p_id === SM.id && ctx.env.proof.p_memo === '설거지 해줘서 고맙다고 말했어요' && (PH ? bu && bu.size <= 200 * 1024 && ctx.env.proof.p_photo === bu.path : true));
+    await shot(page, 'proof-sent-basic');
+    await ctx.close();
+    ({ ctx, page } = await newCtx(browser, w, { missions: [], selfMissions: [SM] }));
+    await tab(page, 'warmth');
+    await page.locator(`[data-action="accept-mission"][data-id="${SM.id}"]`).first().click(); await page.waitForTimeout(500);
+    await page.locator('[data-action="proof-skip"]').click(); await page.waitForTimeout(2500);
+    check(w + ' basic mission 그냥 완료할게요: accepted (+0.3), no proof call', ctx.env.selfAccepted === 1 && !ctx.env.proof);
+    await ctx.close();
     // partner side
     const PR = { id: 'm-20261201000009', title: '5초 동안 꽉 안아주기', memo: '퇴근길에 꽉 안아줬어요. 둘 다 웃음 터짐', photo: 'S2-AB12CD/u-b/m-1.jpg', from: '민준', created_at: new Date().toISOString() };
     ({ ctx, page } = await newCtx(browser, w, { proofs: [PR] }));
@@ -216,6 +243,14 @@ const inView = (page, sel) => page.evaluate((s) => { const e = document.querySel
     check(w + ' real photo rendered (loaded, 1:1, r16, cover, no alt text, memo right below)', ld && ld.nat > 1 && ld.op === '1' && ld.fit === 'cover' && ld.sq && ld.rad === '16px' && ld.alt === '' && ld.gap >= 8 && ld.gap <= 12);
     await page.locator('[data-proof-card]').scrollIntoViewIfNeeded();
     await shot(page, 'proof-partner-card');
+    await ctx.close();
+    const PRB = { id: 'sm-20261201-b', title: '고마운 일 하나 말로 전하기', memo: '설거지 해줘서 고맙다고 말했어요', photo: 'S2-AB12CD/u-b/sm-1.jpg', from: '민준', created_at: new Date().toISOString() };
+    ({ ctx, page } = await newCtx(browser, w, { proofs: [PRB] }));
+    await tab(page, 'missions'); await page.waitForTimeout(1200);
+    const pb = await page.evaluate(() => { const c = document.querySelector('[data-proof-card]'); const i = c && c.querySelector('[data-proof-photo]'); return c && { txt: c.innerText, zzan: !!c.querySelector('[data-zzan]'), nat: i ? i.naturalWidth : 0 }; });
+    check(w + ' partner 짠! card for a basic mission (title + memo + photo)', pb && pb.zzan && /민준님이 미션을 했어요/.test(pb.txt) && /설거지 해줘서/.test(pb.txt) && (PH2 ? pb.nat > 1 : true));
+    await page.locator('[data-proof-card]').scrollIntoViewIfNeeded();
+    await shot(page, 'proof-partner-card-basic');
     await ctx.close();
     ({ ctx, page } = await newCtx(browser, w, { proofs: [PR], signShape: 'full' }));
     await tab(page, 'missions'); await page.waitForTimeout(1200);
